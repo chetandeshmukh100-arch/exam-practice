@@ -1,0 +1,4 @@
+# OC exam config (placeholder)
+exam: oc
+sections:
+  - name: maths
