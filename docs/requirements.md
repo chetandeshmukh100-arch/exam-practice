@@ -22,6 +22,14 @@ Each learner has a separate history, reports and weak-area profile.
 ## 3. User stories and acceptance criteria
 
 ### Epic A: Accounts and access
+**Release note:** MLP 1 to 4 use local accounts, where an admin creates a username and password for each person (story A2). Google sign-in (A1) is delivered in MLP 5 and replaces them.
+
+**A2. As an admin, I can create accounts with a username and password for learners and the other admin.**
+- Usernames are 3-32 letters, numbers, dots, dashes or underscores, unique, and not case-sensitive.
+- Passwords are at least 6 characters, stored only as salted hashes, and never shown back.
+- An admin can reset a password and deactivate an account; a deactivated person is signed out at their next request.
+- Five wrong passwords for a username block further tries for 10 minutes; a wrong username and a wrong password give the same message.
+- A learner can see only their own data; the last active admin cannot be deactivated.
 **A1. As an admin, I can sign in with Google and add or remove learners and a second admin.**
 - Only allow-listed Google accounts can sign in; anyone else is refused.
 - A learner can see only their own data. Admins can see all learners.

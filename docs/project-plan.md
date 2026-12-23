@@ -8,7 +8,7 @@ MLP = Minimum Lovable Product: each release is small but usable and pleasant for
 
 | MLP | Name | What the family can do | Output tokens (written) | Total tokens processed |
 |---|---|---|---|---|
-| 1 | Sit a paper | Sign in, sit a hand-loaded paper one question at a time, see a score | 50-70k | 2-3M |
+| 1 | Sit a paper | Sign in with a username and password, sit a hand-loaded paper one question at a time, see a score | 50-70k | 2-3M |
 | 2 | Daily AI paper | Generator makes verified papers; daily paper with explanations | 80-100k | 4-6M |
 | 3 | Reports and weak areas | Per-question time, reports, coaching, next paper targets weak topics, exam modes | 60-80k | 3-5M |
 | 4 | Sample papers | Upload papers, extract, review, approve; 3 of 15 original questions | 130-170k | 8-12M |
@@ -25,16 +25,16 @@ MLP = Minimum Lovable Product: each release is small but usable and pleasant for
 **Goal:** a child can sign in and sit a timed paper, one question at a time, and see a score.
 
 **Build**
-- Repository setup: React frontend, FastAPI backend, Supabase project (Postgres, Google auth, private Storage), Render deploy, `.env` handling, CI test run.
-- Google sign-in with an allow-list; roles admin and learner; row-level security on core tables.
-- Admin adds learners and the second parent.
+- Repository setup: React frontend, FastAPI backend, `.env` handling, tests. Runs locally on SQLite; Supabase Postgres and Render deployment are optional at this stage.
+- **Local accounts, no Google:** the admin creates a username and password for each person; login returns a signed token; passwords are stored hashed; repeated wrong tries lock a username briefly; deactivating a person takes effect at once. Roles: admin and learner.
+- Admin adds learners and the second parent, and can reset passwords.
 - Import a paper from a JSON file (questions, four options, answer, explanation) so the home script is not needed yet.
 - Exam screen: one question at a time, timer, question palette, flag, review page, submit with confirmation.
 - Answers autosave; server-side deadline; basic score screen.
 
-**Done when:** both parents and a child sign in; a loaded 15-question paper can be sat and scored; a learner cannot read another learner's data.
+**Done when:** both parents and a child sign in with their usernames; a loaded 15-question paper can be sat and scored; a learner cannot read another learner's data.
 
-**Tokens:** 50-70k output, 2-3M processed. Heavy part: auth and security rules, the exam screen.
+**Tokens:** 50-70k output, 2-3M processed. Heavy part: login security and the exam screen.
 
 ## MLP 2: Daily AI paper
 **Goal:** papers arrive every day without hand-writing questions.
@@ -93,6 +93,7 @@ MLP = Minimum Lovable Product: each release is small but usable and pleasant for
 - Thinking Skills topics and similarity tuning; "unverified pattern" labelling.
 - Online-source pattern building with source links.
 - Daily email digest if the free tier allows; admin inbox polish.
+- **Google sign-in** replacing local accounts (Supabase auth, allow-listed emails), as in requirement A1.
 - Accessibility pass, offline answer sync, error handling, audit log, backups, and a security review.
 - Later releases: Reading, then Writing with manual review.
 

@@ -5,3 +5,8 @@ __pycache__/
 sample_papers/
 samples/
 *.sample.pdf
+dev.db
+.pytest_cache/
+dist/
+*.pyc
+.vite/

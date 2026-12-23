@@ -6,7 +6,7 @@ Status: DRAFT, awaiting approval. Traces to `docs/requirements.md` (story IDs in
 
 Three parts:
 1. **Web app** (frontend): learner and admin screens, React, hosted as a Render static site.
-2. **Backend**: FastAPI on the Render free plan, with Supabase (Postgres, Google auth, private Storage, row-level security). FastAPI verifies the Supabase login token and enforces roles; row-level security stays on as a second layer. Render free instances sleep when idle, so the first request after a quiet period is slow.
+2. **Backend**: FastAPI on the Render free plan, with Supabase (Postgres, private Storage, row-level security; Google auth from MLP 5). In MLP 1-4 FastAPI issues its own login tokens for local accounts. FastAPI enforces roles; row-level security stays on as a second layer. Render free instances sleep when idle, so the first request after a quiet period is slow.
 3. **Generator** (local Python script on the admin's computer): analyses samples, builds pattern profiles, generates and verifies questions with `claude -p`, and uploads papers.
 
 Data flow: admin uploads samples -> generator extracts question metadata -> admin approves pattern profile -> generator creates and verifies the daily paper -> auto-publishes -> learner sits paper -> answers and times recorded -> reports and weak areas update -> next generation request targets weak areas.
@@ -15,7 +15,7 @@ Data flow: admin uploads samples -> generator extracts question metadata -> admi
 
 | Action | Learner | Admin |
 |---|---|---|
-| Sign in with Google (allow-listed) | yes | yes |
+| Sign in (username and password in MLP 1-4; Google later) | yes | yes |
 | Take assigned papers | own only | n/a |
 | View own results and explanations | own only | all learners |
 | Manage learners, admins, settings | no | yes |
@@ -27,7 +27,7 @@ Enforced by Postgres row-level security, not only by the UI.
 ## 3. Screens
 
 ### Learner
-1. **Sign in**: Google button; non-allow-listed accounts see "Ask a parent to add you".
+1. **Sign in**: username and password (MLP 1 to 4). Google sign-in replaces this in MLP 5.
 2. **Home**: today's paper(s) with section, question count, time, status (not started / in progress / done / expired); recent scores.
 3. **Start test**: shows mode chosen by admin (Real-exam or Flexible), rules, and a Start button.
 4. **Exam**: shows **one question at a time**, full screen, as in the real Selective test. Each screen has the question text, optional diagram, options A-D (count from section config), a visible timer, the question number ("Question 7 of 15"), Previous / Next, Flag for review, and a question palette (answered / flagged / unanswered) to jump to any question. The last screen is a review page listing unanswered and flagged questions, with a Submit button and a confirmation step. Submit is not available on the questions themselves. Real-exam mode: no pause, auto-submit at time-up. Flexible mode: Pause and Resume.
@@ -35,7 +35,7 @@ Enforced by Postgres row-level security, not only by the UI.
 
 ### Admin
 1. **Dashboard**: learners, today's status, alerts (low-confidence papers, failed generations).
-2. **Learners**: add/deactivate learners and admins (Google email).
+2. **Learners**: add learners and admins with a username and password; deactivate; reset passwords (Google email from MLP 5).
 3. **Settings per learner**: exam type, sections, topics, difficulty, question count, time limit, default mode.
 4. **Samples**: list, upload panel and sample detail (section 12.3).
 5. **Pattern profiles**: per topic view of topic mix, difficulty mix and styles, with version history and restore.
@@ -161,7 +161,7 @@ Per learner, filterable by date, section, mode:
 
 ## 8. Non-functional
 - **Cost**: free tiers only. Supabase pause avoided by daily use.
-- **Privacy**: allow-listed Google accounts only; no analytics trackers; samples private; delete learner removes all their data.
+- **Privacy**: accounts created by an admin only (allow-listed Google accounts from MLP 5); no analytics trackers; samples private; delete learner removes all their data.
 - **Resilience**: offline-tolerant answers; server-side deadlines.
 - **Accessibility**: readable fonts, high contrast, keyboard navigation; diagrams have text descriptions.
 - **Browsers**: current Chrome, Safari, Edge, Firefox; tablet and laptop primary.
