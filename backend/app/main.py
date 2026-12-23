@@ -10,18 +10,30 @@ from .db import SessionLocal, engine
 from .models import Base, Profile
 from .routes_admin import router as admin_router
 from .routes_auth import router as auth_router
+from .routes_generator import router as generator_router
 from .security import hash_password
 from .routes_learner import router as learner_router
 
 
+NEW_COLUMNS = {
+    "papers": [
+        ("kind", "VARCHAR(10) NOT NULL DEFAULT 'questions'"),
+        ("page_count", "INTEGER NOT NULL DEFAULT 0"),
+        ("extract_status", "VARCHAR(14) NOT NULL DEFAULT 'none'"),
+        ("extract_error", "TEXT NOT NULL DEFAULT ''"),
+    ],
+    "questions": [("figure_page", "INTEGER")],
+}
+
+
 def add_missing_columns() -> None:
     """Tiny migration: databases made by an earlier version get the new columns (data is kept)."""
-    cols = {c["name"] for c in inspect(engine).get_columns("papers")}
-    with engine.begin() as conn:
-        if "kind" not in cols:
-            conn.execute(text("ALTER TABLE papers ADD COLUMN kind VARCHAR(10) NOT NULL DEFAULT 'questions'"))
-        if "page_count" not in cols:
-            conn.execute(text("ALTER TABLE papers ADD COLUMN page_count INTEGER NOT NULL DEFAULT 0"))
+    for table, columns in NEW_COLUMNS.items():
+        have = {c["name"] for c in inspect(engine).get_columns(table)}
+        with engine.begin() as conn:
+            for name, ddl in columns:
+                if name not in have:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
 
 
 def init_db() -> None:
@@ -52,8 +64,9 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
     allow_methods=["GET", "POST", "PUT", "PATCH"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-Generator-Key"],
 )
 app.include_router(auth_router)
 app.include_router(learner_router)
 app.include_router(admin_router)
+app.include_router(generator_router)

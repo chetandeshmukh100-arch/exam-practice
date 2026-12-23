@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { imageUrl } from "../api";
 
 // Shows the pages of an uploaded paper, one under another.
-export default function PageViewer({ paperId, count }) {
+export default function PageViewer({ paperId, count, only }) {
   const [urls, setUrls] = useState([]);
   const [error, setError] = useState("");
 
@@ -11,7 +11,8 @@ export default function PageViewer({ paperId, count }) {
     const made = [];
     (async () => {
       try {
-        for (let n = 1; n <= count; n++) {
+        const wanted = only ?? Array.from({ length: count }, (_, i) => i + 1);
+        for (const n of wanted) {
           const u = await imageUrl(`/api/papers/${paperId}/pages/${n}`);
           made.push(u);
           if (cancelled) return;
@@ -22,12 +23,12 @@ export default function PageViewer({ paperId, count }) {
       }
     })();
     return () => { cancelled = true; made.forEach((u) => URL.revokeObjectURL(u)); };
-  }, [paperId, count]);
+  }, [paperId, count, JSON.stringify(only)]);
 
   return (
     <div className="viewer" aria-label="Question paper pages">
-      {urls.map((u, i) => <img key={i} src={u} alt={`Page ${i + 1} of ${count}`} />)}
-      {urls.length < count && !error && <p className="muted center-text">Loading pages… ({urls.length}/{count})</p>}
+      {urls.map((u, i) => <img key={i} src={u} alt={`Page ${(only ?? [])[i] ?? i + 1} of ${count}`} />)}
+      {urls.length < (only ? only.length : count) && !error && <p className="muted center-text">Loading…</p>}
       {error && <p className="error">{error}</p>}
     </div>
   );

@@ -11,3 +11,5 @@ dist/
 *.pyc
 .vite/
 uploads/
+generator/work/
+__pycache__/

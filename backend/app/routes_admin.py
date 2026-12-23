@@ -3,12 +3,12 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import pages
+from . import exam, pages
 from .auth import require_admin
 from .config import settings
 from .db import get_db
-from .models import (Assignment, Attempt, Paper, PaperQuestion, Profile, Question)
-from .schemas import (LETTERS, AssignIn, PaperImport, PaperStatusIn, ProfileIn, ProfilePatch)
+from .models import (Assignment, Attempt, ExtractedQuestion, Paper, PaperQuestion, Profile, Question)
+from .schemas import (LETTERS, ApproveIn, AssignIn, PaperImport, PaperStatusIn, ProfileIn, ProfilePatch)
 from .security import hash_password
 from .timeutil import iso
 
@@ -85,7 +85,7 @@ def list_papers(db: Session = Depends(get_db)):
                                    .where(Assignment.paper_id == p.id)))
         out.append({"id": p.id, "title": p.title, "exam": p.exam, "section": p.section,
                     "minutes": p.minutes, "status": p.status, "question_count": count,
-                    "kind": p.kind, "page_count": p.page_count,
+                    "kind": p.kind, "page_count": p.page_count, "extract_status": p.extract_status,
                     "assigned_to": learners, "created_at": iso(p.created_at)})
     return out
 
@@ -182,3 +182,73 @@ def upload_paper(
         pages.remove_pages(paper.id)
         raise HTTPException(500, "Could not save the pages")
     return {"id": paper.id, "question_count": question_count, "page_count": len(page_images)}
+
+
+@router.post("/papers/{paper_id}/extract")
+def request_extraction(paper_id: int, db: Session = Depends(get_db)):
+    paper = db.get(Paper, paper_id)
+    if paper is None or paper.kind != "pages" or paper.page_count < 1:
+        raise HTTPException(404, "Scanned paper not found")
+    if paper.extract_status in ("extracting", "approved"):
+        raise HTTPException(409, f"Extraction is already {paper.extract_status}")
+    paper.extract_status = "queued"
+    paper.extract_error = ""
+    db.commit()
+    return {"status": paper.extract_status}
+
+
+@router.get("/papers/{paper_id}/extraction")
+def get_extraction(paper_id: int, db: Session = Depends(get_db)):
+    paper = db.get(Paper, paper_id)
+    if paper is None or paper.page_count < 1:
+        raise HTTPException(404, "Paper not found")
+    n = db.scalar(select(func.count()).select_from(PaperQuestion).where(PaperQuestion.paper_id == paper_id))
+    key = {pos: q.correct_index for pos, q in exam.paper_questions(db, paper_id)}
+    found = {e.number: e for e in db.scalars(select(ExtractedQuestion).where(ExtractedQuestion.paper_id == paper_id))}
+    items = []
+    for pos in range(1, n + 1):
+        e = found.get(pos)
+        items.append({
+            "position": pos, "found": e is not None,
+            "stem": e.stem if e else "", "options": e.options if e else ["", "", "", ""],
+            "admin_answer": key.get(pos), "ai_answer": e.ai_answer if e else None,
+            "blind_answer": e.blind_answer if e else None, "page": e.page if e else None,
+            "has_diagram": e.has_diagram if e else False, "topic": e.topic if e else "",
+            "difficulty": e.difficulty if e else 3, "explanation": e.explanation if e else "",
+            "notes": e.notes if e else "Not found by the AI: type it in from the page."})
+    return {"status": paper.extract_status, "error": paper.extract_error, "kind": paper.kind,
+            "question_count": n, "page_count": paper.page_count,
+            "extra_numbers": sorted(k for k in found if k > n), "items": items}
+
+
+@router.post("/papers/{paper_id}/extraction/approve")
+def approve_extraction(paper_id: int, body: ApproveIn, db: Session = Depends(get_db)):
+    paper = db.get(Paper, paper_id)
+    if paper is None or paper.page_count < 1:
+        raise HTTPException(404, "Scanned paper not found")
+    if paper.extract_status != "needs_review":
+        raise HTTPException(409, "Already approved" if paper.extract_status == "approved"
+                            else "There is nothing to approve yet")
+    rows = exam.paper_questions(db, paper_id)
+    if sorted(q.position for q in body.questions) != list(range(1, len(rows) + 1)):
+        raise HTTPException(422, f"Send exactly questions 1 to {len(rows)}, each once")
+    if db.scalar(select(func.count()).select_from(Attempt)
+                 .where(Attempt.paper_id == paper_id, Attempt.status == "in_progress")):
+        raise HTTPException(409, "Someone is sitting this paper right now. Try again when they finish.")
+    for item in body.questions:
+        if item.figure_page is not None and item.figure_page > paper.page_count:
+            raise HTTPException(422, f"Question {item.position}: page {item.figure_page} does not exist")
+    by_pos = {q.position: q for q in body.questions}
+    for pos, question in rows:
+        item = by_pos[pos]
+        question.stem = item.stem.strip()
+        question.options = item.options
+        question.correct_index = LETTERS.index(item.answer)
+        question.explanation = item.explanation.strip()
+        question.topic = item.topic
+        question.difficulty = item.difficulty
+        question.figure_page = item.figure_page
+    paper.kind = "questions"
+    paper.extract_status = "approved"
+    db.commit()
+    return {"ok": True, "questions": len(rows)}

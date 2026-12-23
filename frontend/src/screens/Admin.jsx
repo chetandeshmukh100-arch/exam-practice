@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import Review from "./Review";
 import Summary from "./Summary";
 import { cleanKey, validateUpload } from "../upload-logic";
 
@@ -26,6 +27,7 @@ export default function Admin() {
   const [attempts, setAttempts] = useState([]);
   const [msg, setMsg] = useState("");
   const [viewing, setViewing] = useState(null);
+  const [reviewing, setReviewing] = useState(null);
 
   const loadAll = () => {
     api("/api/admin/profiles").then(setProfiles);
@@ -37,6 +39,7 @@ export default function Admin() {
     try { await fn(); setMsg(ok || "Done"); loadAll(); } catch (e) { setMsg(`Error: ${e.message}`); }
   };
 
+  if (reviewing) return <Review paperId={reviewing} onClose={(done) => { setReviewing(null); if (done) setMsg("Approved. Learners now see these as text questions."); loadAll(); }} />;
   if (viewing) return <Summary attemptId={viewing} onBack={() => setViewing(null)} />;
   const learners = profiles.filter((p) => p.role === "learner" && p.active);
 
@@ -49,7 +52,7 @@ export default function Admin() {
       </div>
       {msg && <p className={msg.startsWith("Error") ? "error" : "ok"}>{msg}</p>}
       {tab === "learners" && <People profiles={profiles} run={run} />}
-      {tab === "papers" && <Papers papers={papers} learners={learners} run={run} />}
+      {tab === "papers" && <Papers papers={papers} learners={learners} run={run} onReview={setReviewing} />}
       {tab === "attempts" && (
         <div className="card">
           {attempts.length === 0 ? <p>No attempts yet.</p> : (
@@ -98,7 +101,7 @@ function People({ profiles, run }) {
   );
 }
 
-function Papers({ papers, learners, run }) {
+function Papers({ papers, learners, run, onReview }) {
   const [text, setText] = useState("");
   const [pick, setPick] = useState({}); // paperId -> Set of learner ids
 
@@ -129,6 +132,7 @@ function Papers({ papers, learners, run }) {
             <div className="muted">{p.section} · {p.question_count} questions · {p.minutes} min · {p.status}{p.kind === "pages" ? ` · scanned, ${p.page_count} pages` : ""}</div></div>
             <button onClick={() => run(() => api(`/api/admin/papers/${p.id}`, { method: "PATCH", body: { status: p.status === "pulled" ? "published" : "pulled" } }))}>
               {p.status === "pulled" ? "Restore" : "Pull"}</button></div>
+          {p.kind === "pages" && <Extraction paper={p} run={run} onReview={onReview} />}
           <div className="row">Assign to:
             {learners.map((l) => (
               <label key={l.id}><input type="checkbox" checked={(pick[p.id] || new Set(p.assigned_to)).has(l.id)}
@@ -186,6 +190,20 @@ function UploadPaper({ run }) {
       <div><button className="primary" disabled={busy || !title.trim() || problems.length > 0}
         onClick={async () => { await send(); setFiles([]); setKey(""); setFileInput((n) => n + 1); }}>
         {busy ? "Uploading…" : "Upload paper"}</button></div>
+    </div>
+  );
+}
+
+function Extraction({ paper, run, onReview }) {
+  const ask = () => run(() => api(`/api/admin/papers/${paper.id}/extract`, { method: "POST" }), "Queued. Now run the generator script on your computer (see generator/README.md).");
+  const s = paper.extract_status;
+  return (
+    <div className="row" style={{ justifyContent: "flex-start" }}>
+      {s === "none" && <button onClick={ask}>Extract questions with AI</button>}
+      {s === "queued" && <span className="muted">Waiting for the generator. Run <code>python generator/extract.py</code> on your computer.</span>}
+      {s === "extracting" && <span className="muted">The generator is reading this paper…</span>}
+      {s === "needs_review" && <><button className="primary" onClick={() => onReview(paper.id)}>Review extracted questions</button><button onClick={ask}>Extract again</button></>}
+      {s === "failed" && <><span className="error">Extraction failed.</span><button onClick={() => onReview(paper.id)}>See why</button><button onClick={ask}>Try again</button></>}
     </div>
   );
 }

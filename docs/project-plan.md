@@ -29,7 +29,7 @@ MLP = Minimum Lovable Product: each release is small but usable and pleasant for
 - **Local accounts, no Google:** the admin creates a username and password for each person; login returns a signed token; passwords are stored hashed; repeated wrong tries lock a username briefly; deactivating a person takes effect at once. Roles: admin and learner.
 - Admin adds learners and the second parent, and can reset passwords.
 - Import a paper from a JSON file (questions, four options, answer, explanation) so the home script is not needed yet.
-- **Upload a scanned paper (PDF, JPG, PNG):** the admin uploads the files and types the answer key; the child sees the pages as images and picks A-D per question. Answers, time per question and scoring work as for any paper. AI extraction of questions from these files follows in MLP 4.
+- **Upload a scanned paper (PDF, JPG, PNG):** the admin uploads the files and types the answer key; the child sees the pages as images and picks A-D per question. Answers, time per question and scoring work as for any paper. **AI extraction (pulled forward from MLP 4, simple form):** the admin clicks "Extract questions with AI"; a script on the home computer reads the pages with `claude -p`, writes explanations and runs an independent second solve; the admin reviews and approves, and the paper becomes one-question-at-a-time text. Still to come in MLP 4: sample-paper library, pattern profiles, original-file deletion, ZIP uploads, auto-approve.
 - Exam screen: one question at a time, timer, question palette, flag, review page, submit with confirmation.
 - Answers autosave; server-side deadline; basic score screen.
 

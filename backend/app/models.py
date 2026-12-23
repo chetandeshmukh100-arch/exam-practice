@@ -30,6 +30,7 @@ class Question(Base):
     explanation: Mapped[str] = mapped_column(Text)
     topic: Mapped[str] = mapped_column(String(80), default="")
     difficulty: Mapped[int] = mapped_column(Integer, default=3)
+    figure_page: Mapped[int | None] = mapped_column(Integer, nullable=True)  # page image shown with the question
 
 
 class Paper(Base):
@@ -42,6 +43,9 @@ class Paper(Base):
     status: Mapped[str] = mapped_column(String(12), default="published")  # draft|published|pulled
     kind: Mapped[str] = mapped_column(String(10), default="questions", server_default="questions")  # questions | pages
     page_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # none | queued | extracting | needs_review | failed | approved   (scanned papers only)
+    extract_status: Mapped[str] = mapped_column(String(14), default="none", server_default="none")
+    extract_error: Mapped[str] = mapped_column(Text, default="", server_default="")
     created_by: Mapped[int] = mapped_column(ForeignKey("profiles.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
@@ -83,3 +87,21 @@ class AttemptAnswer(Base):
     flagged: Mapped[bool] = mapped_column(Boolean, default=False)
     seconds: Mapped[float] = mapped_column(Float, default=0.0)
     changes: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ExtractedQuestion(Base):
+    """What the AI read from a scanned paper. Becomes real questions only after an admin approves."""
+    __tablename__ = "extracted_questions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    paper_id: Mapped[int] = mapped_column(ForeignKey("papers.id"), index=True)
+    number: Mapped[int] = mapped_column(Integer)
+    stem: Mapped[str] = mapped_column(Text, default="")
+    options: Mapped[list] = mapped_column(JSON)
+    ai_answer: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    blind_answer: Mapped[int | None] = mapped_column(Integer, nullable=True)  # second, independent solve
+    page: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    has_diagram: Mapped[bool] = mapped_column(Boolean, default=False)
+    topic: Mapped[str] = mapped_column(String(80), default="")
+    difficulty: Mapped[int] = mapped_column(Integer, default=3)
+    explanation: Mapped[str] = mapped_column(Text, default="")
+    notes: Mapped[str] = mapped_column(Text, default="")

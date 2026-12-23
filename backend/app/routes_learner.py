@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from . import exam, pages, timeutil
 from .auth import current_profile, require_learner
 from .db import get_db
-from .models import Assignment, Attempt, AttemptAnswer, Paper, PaperQuestion, Profile
+from .models import Assignment, Attempt, AttemptAnswer, Paper, PaperQuestion, Profile, Question
 from .schemas import AnswerIn
 from .timeutil import iso
 
@@ -71,7 +71,7 @@ def attempt_state(attempt_id: int, p: Profile = Depends(require_learner),
         questions.append({"id": q.id, "position": pos, "stem": q.stem, "options": q.options,
                           "selected": a.selected if a else None,
                           "flagged": a.flagged if a else False,
-                          "seconds": a.seconds if a else 0})
+                          "seconds": a.seconds if a else 0, "figure_page": q.figure_page})
     return {**base, "questions": questions}
 
 
@@ -123,14 +123,21 @@ def result(attempt_id: int, p: Profile = Depends(current_profile),
 def paper_page(paper_id: int, page: int, p: Profile = Depends(current_profile),
                db: Session = Depends(get_db)):
     paper = db.get(Paper, paper_id)
-    if paper is None or paper.kind != "pages" or not (1 <= page <= paper.page_count):
+    if paper is None or paper.page_count < 1 or not (1 <= page <= paper.page_count):
         raise HTTPException(404, "Page not found")
     if p.role != "admin":
-        # A learner may view the pages only once they have started this paper.
+        # A learner may view pages only once they have started this paper.
         started = db.scalar(select(Attempt).where(Attempt.paper_id == paper_id, Attempt.learner_id == p.id))
         assigned = db.scalar(select(Assignment).where(Assignment.paper_id == paper_id, Assignment.learner_id == p.id))
         if started is None or assigned is None or paper.status != "published":
             raise HTTPException(404, "Page not found")
+        if paper.kind != "pages":
+            # Once questions are text, only the pages used as figures stay visible
+            # (other pages may hold the answer key).
+            figure = db.scalar(select(Question.id).join(PaperQuestion, PaperQuestion.question_id == Question.id)
+                               .where(PaperQuestion.paper_id == paper_id, Question.figure_page == page))
+            if figure is None:
+                raise HTTPException(404, "Page not found")
     path = pages.page_path(paper_id, page)
     if not path.is_file():
         raise HTTPException(404, "Page not found")

@@ -76,3 +76,62 @@ class AnswerIn(BaseModel):
     selected: int | None = None
     flagged: bool | None = None
     seconds_add: float = Field(default=0, ge=0)
+
+
+def _clean_options(v: list[str]) -> list[str]:
+    v = [o.strip() for o in v]
+    if not 2 <= len(v) <= 6:
+        raise ValueError("2 to 6 options are allowed")
+    if any(not o for o in v) or len(set(v)) != len(v):
+        raise ValueError("options must be non-empty and distinct")
+    return v
+
+
+class ExtractedIn(BaseModel):
+    number: int = Field(ge=1, le=300)
+    stem: str = Field(default="", max_length=4000)
+    options: list[str] = Field(max_length=6)
+    ai_answer: str | None = Field(default=None, max_length=1)
+    blind_answer: str | None = Field(default=None, max_length=1)
+    page: int | None = Field(default=None, ge=1, le=200)
+    has_diagram: bool = False
+    topic: str = Field(default="", max_length=80)
+    difficulty: int = Field(default=3, ge=1, le=5)
+    explanation: str = Field(default="", max_length=4000)
+    notes: str = Field(default="", max_length=1000)
+
+
+class ExtractionResult(BaseModel):
+    questions: list[ExtractedIn] = Field(max_length=300)
+
+
+class FailIn(BaseModel):
+    reason: str = Field(default="", max_length=1000)
+
+
+class ApproveQuestion(BaseModel):
+    position: int = Field(ge=1, le=300)
+    stem: str = Field(min_length=1, max_length=4000)
+    options: list[str]
+    answer: str
+    explanation: str = Field(min_length=1, max_length=4000)
+    topic: str = Field(default="", max_length=80)
+    difficulty: int = Field(default=3, ge=1, le=5)
+    figure_page: int | None = Field(default=None, ge=1, le=200)
+
+    @field_validator("options")
+    @classmethod
+    def _options(cls, v):
+        return _clean_options(v)
+
+    @model_validator(mode="after")
+    def _answer(self):
+        letter = self.answer.strip().upper()
+        if letter not in LETTERS[: len(self.options)]:
+            raise ValueError(f"answer must be one of {LETTERS[:len(self.options)]}")
+        self.answer = letter
+        return self
+
+
+class ApproveIn(BaseModel):
+    questions: list[ApproveQuestion] = Field(min_length=1, max_length=300)

@@ -216,6 +216,9 @@ export default function Exam({ attemptId, onDone, onExit }) {
         </button>
       </div>
       {!pagesMode && <p className="stem">{current.stem}</p>}
+      {!pagesMode && current.figure_page && (
+        <PageViewer key={current.figure_page} paperId={attempt.paper.id} count={attempt.paper.page_count} only={[current.figure_page]} />
+      )}
       {pagesMode && <p className="muted">Read the question on the pages, then choose your answer.</p>}
       <div className={pagesMode ? "options letters" : "options"} role="radiogroup">
         {current.options.map((text, i) => (

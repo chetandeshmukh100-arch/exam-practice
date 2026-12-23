@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     # Signs login tokens. If empty, a random one is made at start-up (everyone is signed out on restart).
     jwt_secret: str = ""
     token_hours: int = 12
+    # Shared secret for the home generator script (header X-Generator-Key). Empty = generator access off.
+    generator_api_key: str = ""
     first_admin_username: str = ""
     first_admin_password: str = ""
     cors_origins: str = "http://localhost:5173"

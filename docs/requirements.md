@@ -141,6 +141,14 @@ Both parents are admins and can do everything below. Learners can do none of it.
 - Pages are visible only to admins and to an assigned learner who has started the paper.
 - Exception to one-question-at-a-time: pages show together, with the answer controls beside them. Time per question is attributed to the question currently selected.
 
+**H0b. Extract a scanned paper into text questions (delivered early).** As an admin, I can have the AI read a scanned paper and turn it into one-question-at-a-time text.
+- The admin requests extraction; the paper shows "Waiting for the generator" until the home script runs.
+- The script returns each question with options, an AI answer, a second independent answer (not for diagram questions), a Year 6 step-by-step explanation, topic and difficulty.
+- The admin sees the AI answer next to their typed key, with a warning where they differ, and edits anything before approving. The admin's key is used unless changed.
+- Nothing reaches a child until the admin approves; approval is refused if the paper is being sat at that moment.
+- Questions that need a diagram show the chosen page image; no other page is visible to the child after approval.
+- The script uses a separate secret key, treats page content as data, and deletes downloaded pages when finished.
+
 **H1. Upload files.** As an admin, I can drag and drop one or many files, or pick them, to upload.
 - Accepted types: PDF, JPG, PNG, DOCX, TXT. Type is checked from file content, not the extension.
 - Maximum 20 MB per file. A file over 20 MB is rejected with the file name and reason; other files in the batch still upload.

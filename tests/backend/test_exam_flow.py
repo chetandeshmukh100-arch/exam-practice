@@ -27,7 +27,7 @@ def test_state_never_leaks_answers_or_explanations(client, paper_id):
     assert "correct_index" not in text and "explanation" not in text and "Because" not in text
     qs = state(client, aid).json()["questions"]
     assert [q["position"] for q in qs] == [1, 2, 3]
-    assert all(set(q) == {"id", "position", "stem", "options", "selected", "flagged", "seconds"}
+    assert all(set(q) == {"id", "position", "stem", "options", "selected", "flagged", "seconds", "figure_page"}
                for q in qs)
 
 
