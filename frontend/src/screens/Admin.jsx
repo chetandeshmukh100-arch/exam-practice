@@ -33,12 +33,13 @@ export default function Admin() {
   const [reviewing, setReviewing] = useState(null);
   const [editing, setEditing] = useState(null);
   const [inbox, setInbox] = useState(null);
+  const [inboxError, setInboxError] = useState("");
 
   const loadAll = () => {
     api("/api/admin/profiles").then(setProfiles);
     api("/api/admin/papers").then(setPapers);
     api("/api/admin/attempts").then(setAttempts);
-    api("/api/admin/inbox").then(setInbox).catch(() => {});
+    api("/api/admin/inbox").then((d) => { setInbox(d); setInboxError(""); }).catch((e) => setInboxError(e.message));
   };
   useEffect(loadAll, []);
   const run = async (fn, ok) => {
@@ -59,7 +60,7 @@ export default function Admin() {
       </div>
       {msg && <p className={msg.startsWith("Error") ? "error" : "ok"}>{msg}</p>}
       {tab === "daily" && <Daily />}
-      {tab === "inbox" && <Inbox inbox={inbox} run={run} onEdit={setEditing} />}
+      {tab === "inbox" && <Inbox inbox={inbox} error={inboxError} run={run} onEdit={setEditing} />}
       {tab === "learners" && <People profiles={profiles} run={run} />}
       {tab === "papers" && <Papers papers={papers} learners={learners} run={run} onReview={setReviewing} onEdit={setEditing} />}
       {tab === "attempts" && (

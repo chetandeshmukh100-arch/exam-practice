@@ -2,7 +2,8 @@ import { api } from "../api";
 import { whenText } from "../daily-logic";
 
 // Notifications from the daily generator: new papers and failures.
-export default function Inbox({ inbox, onEdit, run }) {
+export default function Inbox({ inbox, error, onEdit, run }) {
+  if (!inbox && error) return <div className="card"><p className="error">Could not load the inbox: {error}</p><p className="muted">If the backend was started before the latest update, restart it (see backend/README.md).</p></div>;
   if (!inbox) return <p className="center">Loading…</p>;
   const markRead = (ids) => run(async () => { await api("/api/admin/inbox/read", { method: "POST", body: { ids } }); }, "Marked as read");
   return (
