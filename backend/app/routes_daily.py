@@ -3,11 +3,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from . import daily, examconfig
+from . import autorun, daily, examconfig
 from .auth import require_admin
+from .config import settings
 from .db import get_db
-from .models import DailySetting, Notification, Profile
-from .schemas import DailySettingIn, ReadIn
+from .models import DailySetting, GenerationRequest, Notification, Profile
+from .schemas import DailySettingIn, GenerateIn, ReadIn
 from .timeutil import iso
 
 router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_admin)])
@@ -61,3 +62,43 @@ def mark_read(body: ReadIn, db: Session = Depends(get_db)):
     db.execute(stmt)
     db.commit()
     return {"ok": True}
+
+
+# ---- the Generate button ----
+def _request_out(r: GenerationRequest, names: dict[int, str]) -> dict:
+    return {"id": r.id, "learner_id": r.learner_id, "learner": names.get(r.learner_id, ""), "exam": r.exam,
+            "section": r.section, "questions": r.questions, "minutes": r.minutes, "status": r.status,
+            "paper_id": r.paper_id, "error": r.error, "created_at": iso(r.created_at)}
+
+
+@router.post("/generate", status_code=201)
+def generate(body: GenerateIn, me: Profile = Depends(require_admin), db: Session = Depends(get_db)):
+    section = examconfig.get_section(body.exam, body.section)
+    if section is None:
+        raise HTTPException(422, "Unknown exam or section")
+    learners = []
+    for lid in dict.fromkeys(body.learner_ids):  # no duplicates, keep order
+        learner = db.get(Profile, lid)
+        if learner is None or learner.role != "learner" or not learner.active:
+            raise HTTPException(422, f"Learner {lid} is not an active learner")
+        learners.append(learner)
+    busy = db.scalar(select(func.count()).select_from(GenerationRequest)
+                     .where(GenerationRequest.status.in_(("queued", "running"))))
+    if busy + len(learners) > 12:
+        raise HTTPException(409, "Too many papers are already waiting. Let them finish first.")
+    rows = [GenerationRequest(learner_id=l.id, exam=body.exam, section=body.section, questions=body.questions,
+                              minutes=body.minutes, created_by=me.id) for l in learners]
+    db.add_all(rows)
+    db.commit()
+    started = autorun.start()
+    names = {l.id: l.name or l.username for l in learners}
+    return {"requests": [_request_out(r, names) for r in rows], "generator": started}
+
+
+@router.get("/generate")
+def list_requests(db: Session = Depends(get_db)):
+    daily.expire_stale_requests(db)
+    names = {p.id: p.name or p.username for p in db.scalars(select(Profile))}
+    rows = db.scalars(select(GenerationRequest).order_by(GenerationRequest.id.desc()).limit(20))
+    return {"requests": [_request_out(r, names) for r in rows], "generator_running": autorun.is_running(),
+            "autorun": settings.generator_autorun}

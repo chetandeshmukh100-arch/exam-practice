@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     # Daily generated papers
     similarity_threshold: float = 0.6   # a new question this similar to an earlier one is rejected
     history_days: int = 30              # "earlier questions" = what this learner was given in this many days
+    # The Generate button starts generator/daily.py on this computer. Turn off when the backend is hosted elsewhere.
+    generator_autorun: bool = True
+    self_url: str = "http://localhost:8000"  # where the script reaches this backend
+    stale_request_minutes: int = 120         # a request "generating" for longer than this is marked failed
     paper_expiry_days: int = 2          # a daily paper not started within this many days disappears
     answer_grace_seconds: int = 5
     max_seconds_per_save: float = 600

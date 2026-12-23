@@ -187,7 +187,8 @@ def make_paper(api, job: dict, runner=run_claude, timeout: int = 900, log=print,
             questions.append({"stem": q["stem"], "options": options, "answer": answer, "explanation": q["explanation"],
                               "topic": slot["topic"], "difficulty": slot["difficulty"]})
         body = {"learner_id": job["learner_id"], "exam": job["exam"], "section": job["section"],
-                "for_date": job["for_date"], "title": job["title"], "questions": questions,
+                "for_date": job["for_date"], "title": job["title"], "request_id": job.get("request_id"),
+                "questions": questions,
                 "checks": {**stats, "similarity_max": round(stats["similarity_max"], 2),
                            "model": os.environ.get("CLAUDE_MODEL") or "default",
                            "made_at": datetime.now().isoformat(timespec="seconds")}}
@@ -196,13 +197,28 @@ def make_paper(api, job: dict, runner=run_claude, timeout: int = 900, log=print,
         shutil.rmtree(work, ignore_errors=True)
 
 
-def process_plan(api, runner=run_claude, timeout: int = 900, log=print, rng=None) -> tuple[int, int]:
-    """Make every paper that is due. Returns (published, failed)."""
+def job_key(job: dict):
+    return ("request", job["request_id"]) if job.get("request_id") else (job["learner_id"], job["exam"], job["section"], job["for_date"])
+
+
+def process_plan(api, runner=run_claude, timeout: int = 900, log=print, rng=None, attempted: set | None = None) -> tuple[int, int]:
+    """Make every paper that is due. Returns (published, failed). Jobs in `attempted` are skipped, so a
+    failed paper is not retried over and over within one run."""
+    attempted = attempted if attempted is not None else set()
     made = failed = 0
     for job in api.plan():
+        if job_key(job) in attempted:
+            continue
+        attempted.add(job_key(job))
         label = f"{job['section_name']} for learner {job['learner_id']} ({job['questions']} questions)"
-        log(f"Making {label}")
         notes: list[str] = []
+        try:
+            if job.get("request_id"):
+                api.claim_request(job["request_id"])  # someone else may have taken it: then skip quietly
+        except Exception as e:
+            log(f"Skipping {label}: {e}")
+            continue
+        log(f"Making {label}")
         try:
             body, notes = make_paper(api, job, runner, timeout, log, rng)
             if body is None:
@@ -214,10 +230,22 @@ def process_plan(api, runner=run_claude, timeout: int = 900, log=print, rng=None
             failed += 1
             log(f"  NOT published: {e}")
             try:
-                api.report_failure(job["learner_id"], job["exam"], job["section"], str(e), notes)
+                api.report_failure(job["learner_id"], job["exam"], job["section"], str(e), notes, job.get("request_id"))
             except Exception as e2:
                 log(f"  could not tell the admin inbox: {e2}")
     return made, failed
+
+
+def run_until_idle(api, runner=run_claude, timeout: int = 900, log=print, rng=None) -> tuple[int, int]:
+    """Keep asking for work until there is none left, so a request added mid-run is not missed."""
+    attempted: set = set()
+    total_made = total_failed = 0
+    while True:
+        before = len(attempted)
+        made, failed = process_plan(api, runner, timeout, log, rng, attempted)
+        total_made, total_failed = total_made + made, total_failed + failed
+        if len(attempted) == before:
+            return total_made, total_failed
 
 
 def main() -> int:
@@ -238,7 +266,7 @@ def main() -> int:
                 for j in api.plan():
                     print(f"{j['section_name']}: learner {j['learner_id']}, {j['questions']} questions, {j['minutes']} min, {j['options']} options")
                 return 0
-            made, failed = process_plan(api, timeout=timeout)
+            made, failed = run_until_idle(api, timeout=timeout)
             print(f"Done: {made} published, {failed} failed.")
         except RuntimeError as e:
             print(f"Problem: {e}")

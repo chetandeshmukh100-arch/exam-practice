@@ -165,6 +165,7 @@ class DailyPaperIn(BaseModel):
     section: str = Field(max_length=40)
     for_date: str = Field(max_length=10)
     title: str = Field(default="", max_length=200)
+    request_id: int | None = None  # set when the paper answers a Generate button press
     questions: list[GeneratedQuestion] = Field(min_length=1, max_length=100)
     checks: dict | None = None
 
@@ -179,6 +180,7 @@ class GenFailIn(BaseModel):
     exam: str = Field(max_length=40)
     section: str = Field(max_length=40)
     reason: str = Field(max_length=1000)
+    request_id: int | None = None
     details: list[str] = Field(default_factory=list, max_length=60)
 
 
@@ -193,3 +195,11 @@ class DailySettingIn(BaseModel):
 
 class ReadIn(BaseModel):
     ids: list[int] | None = None  # None = mark everything read
+
+
+class GenerateIn(BaseModel):
+    learner_ids: list[int] = Field(min_length=1, max_length=10)
+    exam: str = Field(max_length=40)
+    section: str = Field(max_length=40)
+    questions: int = Field(ge=1, le=100)
+    minutes: int = Field(ge=1, le=180)

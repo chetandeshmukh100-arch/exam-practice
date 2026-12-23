@@ -27,3 +27,19 @@ export function whenText(iso, now = new Date()) {
   if (days === 1) return "yesterday";
   return d.toLocaleDateString();
 }
+
+// What to tell the admin about a generation request.
+export function requestStatus(r) {
+  if (r.status === "queued") return { text: "Waiting for the generator to start…", tone: "muted", active: true };
+  if (r.status === "running") return { text: "Writing and checking the questions…", tone: "muted", active: true };
+  if (r.status === "done") return { text: "Ready and assigned", tone: "ok", active: false };
+  return { text: r.error || "Failed", tone: "error", active: false };
+}
+
+export const anyActive = (requests) => requests.some((r) => requestStatus(r).active);
+
+// Why the Generate button is disabled, or "" when it can be pressed.
+export function generateProblem({ learnerIds, questions, minutes }) {
+  if (!learnerIds.length) return "Choose at least one learner.";
+  return validateSetting({ questions, minutes });
+}

@@ -139,7 +139,7 @@ function Papers({ papers, learners, run, onReview, onEdit }) {
       {papers.map((p) => (
         <div className="card stack" key={p.id}>
           <div className="row"><div><strong>{p.title}</strong>
-            <div className="muted">{p.section} · {p.question_count} questions · {p.minutes} min · {p.status}{p.origin === "generated" ? ` · AI daily paper, ${p.checks?.blind_matches ?? "?"} of ${p.question_count} questions double-checked` : ""}{p.kind === "pages" ? ` · scanned, ${p.page_count} pages${p.has_key ? "" : ", no answer key"}` : ""}</div></div>
+            <div className="muted">{p.section} · {p.question_count} questions · {p.minutes} min · {p.status}{p.origin !== "manual" ? ` · AI daily paper, ${p.checks?.blind_matches ?? "?"} of ${p.question_count} questions double-checked` : ""}{p.kind === "pages" ? ` · scanned, ${p.page_count} pages${p.has_key ? "" : ", no answer key"}` : ""}</div></div>
             <span className="row">{p.kind === "questions" && <button onClick={() => onEdit(p.id)}>Edit questions</button>}
             <button onClick={() => run(() => api(`/api/admin/papers/${p.id}`, { method: "PATCH", body: { status: p.status === "pulled" ? "published" : "pulled" } }))}>
               {p.status === "pulled" ? "Restore" : "Pull"}</button></span></div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { scaledMinutes, settingFor, validateSetting } from "../daily-logic";
+import { anyActive, generateProblem, requestStatus, scaledMinutes, settingFor, validateSetting } from "../daily-logic";
 
 // Who gets a generated paper each day, for which section, how long.
 export default function Daily() {
@@ -15,12 +15,11 @@ export default function Daily() {
 
   return (
     <div className="stack">
+      <GenerateNow data={data} onError={setError} />
       <div className="card stack">
-        <h3>Daily papers</h3>
-        <p className="muted">
-          Switch a section on for a learner and the generator script makes a fresh paper each day. Run <code>python generator/daily.py</code> on
-          your computer (or put it on a schedule, see generator/README.md). New papers appear on the learner's home screen and in your Inbox.
-        </p>
+        <h3>Every day, automatically</h3>
+        <p className="muted">Switch a section on for a learner and a fresh paper is made for them each day, whenever the generator runs
+          (<code>python generator/daily.py</code>, or on a schedule: see generator/README.md).</p>
         {error && <p className="error">{error}</p>}
       </div>
       {data.learners.map((l) => (
@@ -73,6 +72,89 @@ function Row({ learner, exam, section, saved, onSaved, onError }) {
       <span className="muted">{section.options} options each</span>
       <button disabled={busy || !!problem} onClick={() => save(saved.enabled)}>Save</button>
       {problem && <span className="error">{problem}</span>}
+    </div>
+  );
+}
+
+// Make a paper right now for the learners you tick. Each gets their own fresh paper.
+function GenerateNow({ data, onError }) {
+  const options = data.exams.flatMap((e) => e.sections.map((s) => ({ key: `${e.id}|${s.id}`, exam: e, section: s })));
+  const [pick, setPick] = useState(options[0]?.key);
+  const chosen = options.find((o) => o.key === pick) || options[0];
+  const [questions, setQuestions] = useState(chosen.section.daily_questions);
+  const [minutes, setMinutes] = useState(chosen.section.minutes);
+  const [learnerIds, setLearnerIds] = useState([]);
+  const [requests, setRequests] = useState([]);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const refresh = () => api("/api/admin/generate").then((d) => { setRequests(d.requests); return d; }).catch(() => null);
+  useEffect(() => { refresh(); }, []);
+  useEffect(() => {  // while a paper is being made, look again every few seconds
+    if (!anyActive(requests)) return undefined;
+    const t = setInterval(refresh, 4000);
+    return () => clearInterval(t);
+  }, [requests]);
+
+  const changeSection = (key) => {
+    setPick(key);
+    const o = options.find((x) => x.key === key);
+    setQuestions(o.section.daily_questions);
+    setMinutes(o.section.minutes);
+  };
+  const changeQuestions = (v) => {
+    setQuestions(v);
+    const n = Number(v);
+    if (Number.isInteger(n) && n >= 1 && n <= 100) setMinutes(scaledMinutes(chosen.section.minutes, chosen.section.daily_questions, n));
+  };
+  const toggle = (id) => setLearnerIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+
+  const problem = generateProblem({ learnerIds, questions, minutes });
+  const go = async () => {
+    setBusy(true);
+    setNote("");
+    onError("");
+    try {
+      const r = await api("/api/admin/generate", { method: "POST", body: { learner_ids: learnerIds, exam: chosen.exam.id, section: chosen.section.id, questions: Number(questions), minutes: Number(minutes) } });
+      setLearnerIds([]);
+      setNote(r.generator.startsWith("off:")
+        ? `Queued. The generator was not started automatically (${r.generator.slice(4)}). Run python generator/daily.py on your computer.`
+        : "Started. This takes a few minutes; the status below updates by itself.");
+      await refresh();
+    } catch (e) { onError(e.message); }
+    setBusy(false);
+  };
+  const nameOf = (id) => data.learners.find((l) => l.id === id)?.name || "";
+
+  return (
+    <div className="card stack">
+      <h3>Generate a paper now</h3>
+      <div className="row" style={{ justifyContent: "flex-start", flexWrap: "wrap" }}>
+        <label>Section <select value={pick} onChange={(e) => changeSection(e.target.value)}>
+          {options.map((o) => <option key={o.key} value={o.key}>{o.exam.name.replace("NSW ", "")}: {o.section.name}</option>)}</select></label>
+        <label>Questions <input type="number" min="1" max="100" value={questions} style={{ width: 70 }} onChange={(e) => changeQuestions(e.target.value)} /></label>
+        <label>Minutes <input type="number" min="1" max="180" value={minutes} style={{ width: 70 }} onChange={(e) => setMinutes(e.target.value)} /></label>
+        <span className="muted">{chosen.section.options} options each</span>
+      </div>
+      <div className="row" style={{ justifyContent: "flex-start", flexWrap: "wrap" }}>
+        <strong>Assign to:</strong>
+        {data.learners.map((l) => (
+          <label key={l.id}><input type="checkbox" checked={learnerIds.includes(l.id)} onChange={() => toggle(l.id)} /> {l.name}</label>
+        ))}
+      </div>
+      <div className="row" style={{ justifyContent: "flex-start" }}>
+        <button className="primary" disabled={busy || !!problem} onClick={go}>
+          {busy ? "Starting…" : learnerIds.length > 1 ? `Generate ${learnerIds.length} papers` : "Generate paper"}</button>
+        {problem && <span className="muted">{problem}</span>}
+      </div>
+      {note && <p className="ok">{note}</p>}
+      {requests.length > 0 && (
+        <table><thead><tr><th>For</th><th>Paper</th><th>Status</th></tr></thead>
+          <tbody>{requests.map((r) => { const s = requestStatus(r); return (
+            <tr key={r.id}><td>{r.learner || nameOf(r.learner_id)}</td>
+              <td>{r.questions} questions, {r.minutes} min</td>
+              <td className={s.tone === "muted" ? "muted" : s.tone}>{s.text}</td></tr>); })}</tbody></table>
+      )}
     </div>
   );
 }

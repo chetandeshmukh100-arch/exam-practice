@@ -5,6 +5,7 @@ os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["JWT_SECRET"] = "test-secret-test-secret-test-secret-1234"
 os.environ["FIRST_ADMIN_USERNAME"] = ""
 os.environ["FIRST_ADMIN_PASSWORD"] = ""
+os.environ["GENERATOR_AUTORUN"] = "false"  # tests must never start the real script
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

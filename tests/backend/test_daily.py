@@ -207,3 +207,127 @@ def test_an_old_unstarted_daily_paper_disappears(client):
         db.get(Paper, pid).for_date = (date.today() - timedelta(days=3)).isoformat()
         db.commit()
     assert client.get("/api/papers", headers=KID).json() == []
+
+
+# ---- the Generate button ----
+from app import autorun  # noqa: E402
+from app.models import GenerationRequest  # noqa: E402
+
+
+def press(client, learners=(KID_ID,), questions=5, minutes=10, headers=ADMIN, **over):
+    body = {"learner_ids": list(learners), "exam": "selective", "section": "maths", "questions": questions, "minutes": minutes, **over}
+    return client.post("/api/admin/generate", json=body, headers=headers)
+
+
+def test_generate_queues_one_request_per_learner_and_lists_them(client):
+    r = press(client, learners=[KID_ID, SIB_ID, KID_ID])                    # a repeated learner counts once
+    assert r.status_code == 201, r.text
+    got = r.json()
+    assert [x["learner_id"] for x in got["requests"]] == [KID_ID, SIB_ID] and {x["status"] for x in got["requests"]} == {"queued"}
+    assert got["generator"].startswith("off:")                              # tests never start the real script
+    listed = client.get("/api/admin/generate", headers=ADMIN).json()
+    assert [x["learner"] for x in listed["requests"]] == ["Sib", "Kid"] and listed["generator_running"] is False
+
+
+def test_generate_validation_and_admin_only(client):
+    assert press(client, headers=KID).status_code == 403
+    assert press(client, learners=[1]).status_code == 422                   # an admin is not a learner
+    assert press(client, learners=[99]).status_code == 422
+    assert press(client, section="nope").status_code == 422
+    assert press(client, questions=0).status_code == 422
+    assert press(client, learners=[]).status_code == 422
+    client.patch(f"/api/admin/profiles/{SIB_ID}", json={"active": False}, headers=ADMIN)
+    assert press(client, learners=[SIB_ID]).status_code == 422
+
+
+def test_too_many_waiting_requests_are_refused(client):
+    for _ in range(12):
+        assert press(client).status_code == 201
+    assert press(client).status_code == 409
+
+
+def test_a_request_goes_through_plan_claim_publish_and_needs_no_daily_setting(client):
+    rid = press(client).json()["requests"][0]["id"]
+    plan = client.get("/api/generator/plan", headers=GEN).json()
+    assert len(plan) == 1 and plan[0]["request_id"] == rid and plan[0]["questions"] == 5 and len(plan[0]["slots"]) == 5
+    body = paper_body(request_id=rid)
+    assert client.post("/api/generator/papers", json=body, headers=GEN).status_code == 409        # not claimed yet
+    assert client.post(f"/api/generator/requests/{rid}/claim", headers=GEN).status_code == 200
+    assert client.post(f"/api/generator/requests/{rid}/claim", headers=GEN).status_code == 409    # only once
+    assert client.get("/api/generator/plan", headers=GEN).json() == []                            # running, not queued
+    r = client.post("/api/generator/papers", json=body, headers=GEN)
+    assert r.status_code == 201, r.text
+    listed = client.get("/api/admin/generate", headers=ADMIN).json()["requests"][0]
+    assert listed["status"] == "done" and listed["paper_id"] == r.json()["id"]
+    paper = [p for p in client.get("/api/admin/papers", headers=ADMIN).json() if p["id"] == r.json()["id"]][0]
+    assert paper["origin"] == "requested" and paper["minutes"] == 10
+    assert len(client.get("/api/papers", headers=KID).json()) == 1                                # assigned to the learner
+
+
+def test_requested_papers_do_not_use_up_the_daily_paper_and_do_not_expire(client):
+    turn_on(client)
+    rid = press(client).json()["requests"][0]["id"]
+    client.post(f"/api/generator/requests/{rid}/claim", headers=GEN)
+    pid = client.post("/api/generator/papers", json=paper_body(request_id=rid), headers=GEN).json()["id"]
+    plan = client.get("/api/generator/plan", headers=GEN).json()
+    assert len(plan) == 1 and "request_id" not in plan[0]                   # the daily paper is still due
+    with SessionLocal() as db:
+        db.get(Paper, pid).created_at = db.get(Paper, pid).created_at - timedelta(days=9)
+        db.commit()
+    assert len(client.get("/api/papers", headers=KID).json()) == 1
+
+
+def test_a_paper_must_match_its_request(client):
+    rid = press(client).json()["requests"][0]["id"]
+    client.post(f"/api/generator/requests/{rid}/claim", headers=GEN)
+    assert client.post("/api/generator/papers", json=paper_body(request_id=rid, learner=SIB_ID), headers=GEN).status_code == 409
+    assert client.post("/api/generator/papers", json=paper_body(n=4, request_id=rid), headers=GEN).status_code == 422
+    assert client.post("/api/generator/papers", json=paper_body(request_id=999), headers=GEN).status_code == 409
+    assert client.get("/api/admin/generate", headers=ADMIN).json()["requests"][0]["status"] == "running"
+
+
+def test_a_failure_marks_the_request_failed_with_the_reason(client):
+    rid = press(client).json()["requests"][0]["id"]
+    client.post(f"/api/generator/requests/{rid}/claim", headers=GEN)
+    client.post("/api/generator/failures", json={"learner_id": KID_ID, "exam": "selective", "section": "maths",
+                "request_id": rid, "reason": "Only 3 of 5 questions passed every check", "details": []}, headers=GEN)
+    got = client.get("/api/admin/generate", headers=ADMIN).json()["requests"][0]
+    assert got["status"] == "failed" and "Only 3 of 5" in got["error"]
+    assert client.get("/api/admin/inbox", headers=ADMIN).json()["unread"] == 1
+
+
+def test_a_request_stuck_running_is_marked_failed_after_a_while(client):
+    rid = press(client).json()["requests"][0]["id"]
+    client.post(f"/api/generator/requests/{rid}/claim", headers=GEN)
+    with SessionLocal() as db:
+        db.get(GenerationRequest, rid).started_at -= timedelta(hours=5)
+        db.commit()
+    got = client.get("/api/admin/generate", headers=ADMIN).json()["requests"][0]
+    assert got["status"] == "failed" and "stopped" in got["error"]
+
+
+# ---- starting the script ----
+def test_autorun_starts_the_script_once_and_never_with_user_text(monkeypatch):
+    monkeypatch.setattr(autorun, "_proc", None)
+    monkeypatch.setattr(settings, "generator_autorun", True)
+    calls = []
+    class Proc:
+        def poll(self): return None
+    def fake_popen(cmd, **kw):
+        calls.append((cmd, kw)); return Proc()
+    monkeypatch.setattr(autorun.subprocess, "Popen", fake_popen)
+    assert autorun.start() == "started" and autorun.start() == "already-running" and len(calls) == 1
+    cmd, kw = calls[0]
+    assert cmd[1].endswith("daily.py") and len(cmd) == 2                          # a fixed command, no arguments
+    assert kw["env"]["GENERATOR_API_KEY"] == "gen-key-for-tests" and kw["env"]["API_URL"] == settings.self_url
+
+
+def test_autorun_explains_why_it_is_off(monkeypatch):
+    monkeypatch.setattr(autorun, "_proc", None)
+    monkeypatch.setattr(settings, "generator_autorun", False)
+    assert autorun.start().startswith("off:")
+    monkeypatch.setattr(settings, "generator_autorun", True); monkeypatch.setattr(settings, "generator_api_key", "")
+    assert "GENERATOR_API_KEY" in autorun.start()
+    monkeypatch.setattr(settings, "generator_api_key", "k")
+    monkeypatch.setattr(autorun.subprocess, "Popen", lambda *a, **k: (_ for _ in ()).throw(OSError("nope")))
+    assert autorun.start().startswith("off:could not start")                       # never raises

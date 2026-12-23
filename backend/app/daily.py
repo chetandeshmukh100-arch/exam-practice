@@ -3,12 +3,13 @@ import random
 from datetime import date, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from . import examconfig, similarity, timeutil
 from .config import settings
-from .models import (Assignment, DailySetting, Notification, Paper, PaperQuestion, Profile, Question)
+from .models import (Assignment, DailySetting, GenerationRequest, Notification, Paper, PaperQuestion, Profile,
+                     Question)
 from .schemas import LETTERS, DailyPaperIn
 
 
@@ -79,7 +80,38 @@ def build_plan(db: Session) -> list[dict]:
             "questions": st.questions, "minutes": st.minutes, "options": section["options"],
             "for_date": day, "title": f"{section['name']} {day}",
             "slots": slots(section, st.questions, f"{learner.id}-{st.exam}-{st.section}-{day}")})
+    expire_stale_requests(db)
+    for r in db.scalars(select(GenerationRequest).where(GenerationRequest.status == "queued").order_by(GenerationRequest.id)):
+        learner = db.get(Profile, r.learner_id)
+        section = next((s for s in exams.get(r.exam, {}).get("sections", []) if s["id"] == r.section), None)
+        if learner is None or not learner.active or section is None:
+            r.status, r.error = "failed", "The learner or section is no longer available"
+            db.commit()
+            continue
+        out.append({
+            "request_id": r.id, "learner_id": learner.id, "exam": r.exam, "exam_name": exams[r.exam]["display_name"],
+            "section": r.section, "section_name": section["name"], "style": section["style"],
+            "questions": r.questions, "minutes": r.minutes, "options": section["options"],
+            "for_date": day, "title": f"{section['name']} practice {day}",
+            "slots": slots(section, r.questions, f"request-{r.id}")})
     return out
+
+
+def expire_stale_requests(db: Session) -> None:
+    """A request stuck 'running' (the script crashed or the computer slept) is marked failed after a while."""
+    cutoff = timeutil.now() - timedelta(minutes=settings.stale_request_minutes)
+    db.execute(update(GenerationRequest).where(GenerationRequest.status == "running", GenerationRequest.started_at < cutoff)
+               .values(status="failed", error="The generator stopped before finishing this paper. Try again."))
+    db.commit()
+
+
+def claim_request(db: Session, request_id: int) -> None:
+    """queued -> running in one step, so two script runs can never make the same paper."""
+    done = db.execute(update(GenerationRequest).where(GenerationRequest.id == request_id, GenerationRequest.status == "queued")
+                      .values(status="running", started_at=timeutil.now(), error=""))
+    db.commit()
+    if done.rowcount != 1:
+        raise HTTPException(409, "This request is not waiting")
 
 
 def _first_admin(db: Session) -> int:
@@ -95,23 +127,32 @@ def publish(db: Session, body: DailyPaperIn) -> Paper:
     if learner is None or learner.role != "learner" or not learner.active:
         raise HTTPException(422, "Not an active learner")
     section = examconfig.get_section(body.exam, body.section)
-    setting = db.scalar(select(DailySetting).where(
-        DailySetting.learner_id == body.learner_id, DailySetting.exam == body.exam,
-        DailySetting.section == body.section))
-    if section is None or setting is None or not setting.enabled:
-        raise HTTPException(422, "Daily papers are not switched on for this learner and section")
-    try:
-        day = date.fromisoformat(body.for_date)
-    except ValueError:
-        raise HTTPException(422, "for_date must be YYYY-MM-DD")
-    if abs((day - date.today()).days) > 1:
-        raise HTTPException(422, "for_date must be today")
-    if db.scalar(select(Paper.id).where(
-            Paper.origin == "generated", Paper.target_learner_id == body.learner_id, Paper.exam == body.exam,
-            Paper.section == body.section, Paper.for_date == body.for_date)):
-        raise HTTPException(409, "A paper for this learner, section and day already exists")
-    if len(body.questions) != setting.questions:
-        raise HTTPException(422, f"Expected {setting.questions} questions, got {len(body.questions)}")
+    request = None
+    if body.request_id is not None:  # an admin pressed Generate: this paper answers that request
+        request = db.get(GenerationRequest, body.request_id)
+        if (request is None or request.status != "running" or request.learner_id != body.learner_id
+                or request.exam != body.exam or request.section != body.section or section is None):
+            raise HTTPException(409, "No matching generation request is running")
+        expected, minutes = request.questions, request.minutes
+    else:
+        setting = db.scalar(select(DailySetting).where(
+            DailySetting.learner_id == body.learner_id, DailySetting.exam == body.exam,
+            DailySetting.section == body.section))
+        if section is None or setting is None or not setting.enabled:
+            raise HTTPException(422, "Daily papers are not switched on for this learner and section")
+        expected, minutes = setting.questions, setting.minutes
+        try:
+            day = date.fromisoformat(body.for_date)
+        except ValueError:
+            raise HTTPException(422, "for_date must be YYYY-MM-DD")
+        if abs((day - date.today()).days) > 1:
+            raise HTTPException(422, "for_date must be today")
+        if db.scalar(select(Paper.id).where(
+                Paper.origin == "generated", Paper.target_learner_id == body.learner_id, Paper.exam == body.exam,
+                Paper.section == body.section, Paper.for_date == body.for_date)):
+            raise HTTPException(409, "A paper for this learner, section and day already exists")
+    if len(body.questions) != expected:
+        raise HTTPException(422, f"Expected {expected} questions, got {len(body.questions)}")
     for i, q in enumerate(body.questions, start=1):
         if len(q.options) != section["options"]:
             raise HTTPException(422, f"Question {i}: needs {section['options']} options")
@@ -121,9 +162,9 @@ def publish(db: Session, body: DailyPaperIn) -> Paper:
             raise HTTPException(422, f"Question {i}: {v['reason']}")
 
     paper = Paper(title=body.title.strip() or f"{section['name']} {body.for_date}", exam=body.exam,
-                  section=body.section, minutes=setting.minutes, status="published",
-                  created_by=_first_admin(db), origin="generated", for_date=body.for_date,
-                  target_learner_id=body.learner_id, checks=body.checks)
+                  section=body.section, minutes=minutes, status="published",
+                  created_by=_first_admin(db), origin="requested" if request else "generated",
+                  for_date="" if request else body.for_date, target_learner_id=body.learner_id, checks=body.checks)
     db.add(paper)
     db.flush()
     for pos, q in enumerate(body.questions, start=1):
@@ -133,6 +174,8 @@ def publish(db: Session, body: DailyPaperIn) -> Paper:
         db.flush()
         db.add(PaperQuestion(paper_id=paper.id, position=pos, question_id=row.id))
     db.add(Assignment(paper_id=paper.id, learner_id=body.learner_id))
+    if request:
+        request.status, request.paper_id = "done", paper.id
     name = learner.name or learner.username
     db.add(Notification(kind="published", title=f"New paper for {name}: {paper.title}",
                         body=f"{len(body.questions)} questions, {paper.minutes} minutes. All checks passed. "
@@ -142,7 +185,12 @@ def publish(db: Session, body: DailyPaperIn) -> Paper:
     return paper
 
 
-def record_failure(db: Session, learner_id: int, exam: str, section: str, reason: str, details: list[str]) -> None:
+def record_failure(db: Session, learner_id: int, exam: str, section: str, reason: str, details: list[str],
+                   request_id: int | None = None) -> None:
+    if request_id is not None:
+        req = db.get(GenerationRequest, request_id)
+        if req is not None and req.status in ("queued", "running"):
+            req.status, req.error = "failed", reason[:900]
     learner = db.get(Profile, learner_id)
     name = (learner.name or learner.username) if learner else f"learner {learner_id}"
     body = reason + ("\n" + "\n".join(f"- {d}" for d in details[:30]) if details else "")

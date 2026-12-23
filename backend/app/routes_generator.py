@@ -125,5 +125,11 @@ def publish_paper(body: DailyPaperIn, db: Session = Depends(get_db)):
 
 @router.post("/failures", status_code=201)
 def report_failure(body: GenFailIn, db: Session = Depends(get_db)):
-    daily.record_failure(db, body.learner_id, body.exam, body.section, body.reason, body.details)
+    daily.record_failure(db, body.learner_id, body.exam, body.section, body.reason, body.details, body.request_id)
+    return {"ok": True}
+
+
+@router.post("/requests/{request_id}/claim")
+def claim_request(request_id: int, db: Session = Depends(get_db)):
+    daily.claim_request(db, request_id)
     return {"ok": True}

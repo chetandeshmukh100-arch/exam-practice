@@ -77,9 +77,12 @@ class Api:
     def publish(self, paper):
         return json.loads(self._req("POST", "/api/generator/papers", paper))
 
-    def report_failure(self, learner_id, exam, section, reason, details):
+    def claim_request(self, request_id):
+        self._req("POST", f"/api/generator/requests/{request_id}/claim")
+
+    def report_failure(self, learner_id, exam, section, reason, details, request_id=None):
         self._req("POST", "/api/generator/failures", {
-            "learner_id": learner_id, "exam": exam, "section": section,
+            "learner_id": learner_id, "exam": exam, "section": section, "request_id": request_id,
             "reason": reason[:900], "details": [d[:300] for d in details[:50]]})
 
 

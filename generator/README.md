@@ -27,6 +27,14 @@ Nothing the AI writes reaches a child until you approve it.
 2. In the app (admin) open **daily**, switch a section on for each learner, and set the question count and minutes.
    Sections, topics and the number of options come from `generator/exams/*.yaml` (five options for Selective).
 
+## From the app (no command needed)
+In **daily → Generate a paper now**: pick the section, question count and minutes, tick the learners and press **Generate**.
+Each learner gets their own fresh paper and it is assigned to them straight away. The backend starts `daily.py` itself,
+so you do not type anything; the status table updates until it says "Ready and assigned".
+This only works when the backend runs on the same computer as `claude`. If the screen says the generator was not started,
+run `python generator/daily.py` yourself. Set `GENERATOR_AUTORUN=false` in `backend/.env` to turn the automatic start off.
+The script's messages are written to `backend/generator-run.log`.
+
 ## Each day
 ```
 python generator/daily.py            # make every paper due today

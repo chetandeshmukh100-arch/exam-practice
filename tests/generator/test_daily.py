@@ -25,7 +25,7 @@ def good(slot, answer="C", **over):
 class FakeApi:
     def __init__(self, plan=None, reject=()):
         self.reject, self.published, self.failures, self._plan = set(reject), [], [], plan or []
-        self.similarity_calls = []
+        self.similarity_calls, self.claimed, self.taken, self.failed_requests = [], [], set(), []
 
     def plan(self): return self._plan
 
@@ -38,8 +38,14 @@ class FakeApi:
         self.published.append(body)
         return {"id": len(self.published)}
 
-    def report_failure(self, learner_id, exam, section, reason, details):
+    def claim_request(self, request_id):
+        if request_id in self.taken:
+            raise RuntimeError("409 This request is not waiting")
+        self.claimed.append(request_id)
+
+    def report_failure(self, learner_id, exam, section, reason, details, request_id=None):
         self.failures.append((learner_id, reason, details))
+        self.failed_requests.append(request_id)
 
 
 class Runner:
@@ -167,3 +173,42 @@ def test_a_server_that_refuses_the_paper_is_reported_not_crashed():
     api = Refusing(plan=[JOB])
     assert daily.process_plan(api, runner=Runner(), log=lambda *_: None) == (0, 1)
     assert "422" in api.failures[0][1]
+
+
+# ---- the Generate button: requests ----
+REQ = {**JOB, "request_id": 41, "title": "Maths practice 2026-01-05"}
+
+
+def test_a_request_is_claimed_and_its_id_goes_back_with_the_paper():
+    api = FakeApi(plan=[REQ])
+    assert daily.process_plan(api, runner=Runner(), log=lambda *_: None) == (1, 0)
+    assert api.claimed == [41] and api.published[0]["request_id"] == 41
+
+
+def test_a_request_someone_else_took_is_skipped_without_a_fuss():
+    api = FakeApi(plan=[REQ]); api.taken.add(41)
+    assert daily.process_plan(api, runner=Runner(), log=lambda *_: None) == (0, 0)
+    assert api.published == [] and api.failures == []
+
+
+def test_a_failed_request_reports_its_id_so_the_screen_can_show_why():
+    api = FakeApi(plan=[REQ])
+    assert daily.process_plan(api, runner=Runner(solver=lambda q: "A"), log=lambda *_: None) == (0, 1)
+    assert api.failed_requests == [41]
+
+
+def test_run_until_idle_picks_up_new_work_but_never_retries_a_failure():
+    class Growing(FakeApi):
+        def __init__(self):
+            super().__init__(plan=[REQ])
+            self.calls = 0
+        def plan(self):
+            self.calls += 1
+            return [REQ] + ([{**REQ, "request_id": 42}] if self.calls >= 2 else [])    # a second request appears mid-run
+    api = Growing()
+    calls = {"n": 0}
+    def solver(q):
+        calls["n"] += 1
+        return "C" if calls["n"] > 60 else "A"                          # request 41 fails every round; 42 never gets "C" early either
+    made, failed = daily.run_until_idle(api, runner=Runner(solver=solver), log=lambda *_: None)
+    assert api.claimed == [41, 42] and failed == 2 and made == 0         # each tried once, not endlessly

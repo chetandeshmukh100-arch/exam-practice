@@ -13,3 +13,4 @@ dist/
 uploads/
 generator/work/
 __pycache__/
+*.log
