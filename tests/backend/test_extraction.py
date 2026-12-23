@@ -253,3 +253,20 @@ def test_old_database_gets_all_new_columns(client):
                        "explanation TEXT, topic VARCHAR(80), difficulty INTEGER)"))
     main.init_db(); main.init_db()
     assert "figure_page" in {c["name"] for c in inspect(engine).get_columns("questions")}
+
+
+def test_result_includes_figure_page_and_paper_info_for_the_results_screen(client):
+    pid = make_scanned(client, key="BADC", pages=3)
+    run_extraction(client, pid)
+    assign_kid(client, pid)
+    body = approve_body(client, pid)
+    body["questions"][0]["figure_page"] = 2
+    client.post(f"/api/admin/papers/{pid}/extraction/approve", json=body, headers=ADMIN)
+    aid = client.post(f"/api/papers/{pid}/start", headers=KID).json()["attempt_id"]
+    client.post(f"/api/attempts/{aid}/submit", headers=KID)
+    res = client.get(f"/api/attempts/{aid}/result", headers=KID).json()
+    assert res["paper_id"] == pid and res["page_count"] == 3
+    assert [q["figure_page"] for q in res["questions"]] == [2, None, None, None]
+    # the figure page is still viewable by the learner after finishing, other pages are not
+    assert client.get(f"/api/papers/{pid}/pages/2", headers=KID).status_code == 200
+    assert client.get(f"/api/papers/{pid}/pages/3", headers=KID).status_code == 404

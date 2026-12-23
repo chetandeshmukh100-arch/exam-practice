@@ -112,11 +112,12 @@ def result(attempt_id: int, p: Profile = Depends(current_profile),
                       "correct": bool(a and a.selected == q.correct_index),
                       "explanation": q.explanation, "topic": q.topic,
                       "seconds": a.seconds if a else 0, "flagged": a.flagged if a else False,
-                      "changes": a.changes if a else 0})
+                      "changes": a.changes if a else 0, "figure_page": q.figure_page})
     used = (attempt.submitted_at - attempt.started_at).total_seconds()
     return {"id": attempt.id, "status": attempt.status, "paper_title": paper.title,
             "score": attempt.score, "total": len(items), "seconds_used": used,
-            "minutes_allowed": paper.minutes, "questions": items}
+            "minutes_allowed": paper.minutes, "paper_id": paper.id,
+            "page_count": paper.page_count, "questions": items}
 
 
 @router.get("/papers/{paper_id}/pages/{page}")

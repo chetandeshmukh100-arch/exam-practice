@@ -44,3 +44,5 @@ table { width:100%; border-collapse:collapse; } th, td { text-align:left; paddin
 .options.letters { flex-direction:row; flex-wrap:wrap; } .options.letters .option { flex:1 1 70px; text-align:center; font-weight:700; font-size:1.2rem; }
 .center-text { text-align:center; }
 @media (max-width:820px) { .split { grid-template-columns:1fr; } .viewer { max-height:60vh; } .side { position:static; } }
+.miss { color:var(--bad); margin:8px 0 4px; }
+details summary { cursor:pointer; color:var(--brand); }
