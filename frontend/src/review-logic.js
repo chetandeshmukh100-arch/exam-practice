@@ -56,3 +56,28 @@ export function buildApproval(items) {
     })),
   };
 }
+
+// An already-approved question, as the edit screen holds it.
+export function fromSaved(item) {
+  return {
+    position: item.position, stem: item.stem, options: [...item.options],
+    answer: LETTERS.indexOf(item.answer), explanation: item.explanation, topic: item.topic,
+    difficulty: item.difficulty, figure_page: item.figure_page ?? null,
+  };
+}
+
+// Which questions differ from what is saved: [{ position, what: ["answer", "text"] }].
+export function changes(original, edited) {
+  const out = [];
+  edited.forEach((q, i) => {
+    const o = original[i];
+    const what = [];
+    if (q.answer !== o.answer) what.push("answer");
+    if (q.stem !== o.stem || q.options.some((x, k) => x !== o.options[k])) what.push("text");
+    if (q.explanation !== o.explanation) what.push("explanation");
+    if (q.topic !== o.topic || Number(q.difficulty) !== Number(o.difficulty)) what.push("topic");
+    if ((q.figure_page || null) !== (o.figure_page || null)) what.push("figure");
+    if (what.length) out.push({ position: q.position, what });
+  });
+  return out;
+}

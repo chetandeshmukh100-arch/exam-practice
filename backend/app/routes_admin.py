@@ -252,3 +252,56 @@ def approve_extraction(paper_id: int, body: ApproveIn, db: Session = Depends(get
     paper.extract_status = "approved"
     db.commit()
     return {"ok": True, "questions": len(rows)}
+
+
+# ---- editing the questions of a paper after it is live ----
+@router.get("/papers/{paper_id}/questions")
+def get_questions(paper_id: int, db: Session = Depends(get_db)):
+    paper = db.get(Paper, paper_id)
+    if paper is None:
+        raise HTTPException(404, "Paper not found")
+    if paper.kind != "questions":
+        raise HTTPException(409, "This paper has not been approved as text questions yet")
+    return {"title": paper.title, "page_count": paper.page_count, "items": [
+        {"position": pos, "stem": q.stem, "options": q.options, "answer": LETTERS[q.correct_index],
+         "explanation": q.explanation, "topic": q.topic, "difficulty": q.difficulty,
+         "figure_page": q.figure_page} for pos, q in exam.paper_questions(db, paper_id)]}
+
+
+@router.put("/papers/{paper_id}/questions")
+def save_questions(paper_id: int, body: ApproveIn, db: Session = Depends(get_db)):
+    paper = db.get(Paper, paper_id)
+    if paper is None:
+        raise HTTPException(404, "Paper not found")
+    if paper.kind != "questions":
+        raise HTTPException(409, "This paper has not been approved as text questions yet")
+    rows = exam.paper_questions(db, paper_id)
+    if sorted(q.position for q in body.questions) != list(range(1, len(rows) + 1)):
+        raise HTTPException(422, f"Send exactly questions 1 to {len(rows)}, each once")
+    if db.scalar(select(func.count()).select_from(Attempt)
+                 .where(Attempt.paper_id == paper_id, Attempt.status == "in_progress")):
+        raise HTTPException(409, "Someone is sitting this paper right now. Try again when they finish.")
+    by_pos = {q.position: q for q in body.questions}
+    for pos, question in rows:
+        item = by_pos[pos]
+        if len(item.options) != len(question.options):
+            raise HTTPException(422, f"Question {pos}: the number of options cannot change "
+                                     "(answers already given are stored by option position)")
+        if item.figure_page is not None and item.figure_page > paper.page_count:
+            raise HTTPException(422, f"Question {pos}: page {item.figure_page} does not exist")
+    answers_changed = 0
+    for pos, question in rows:
+        item = by_pos[pos]
+        new_index = LETTERS.index(item.answer)
+        if new_index != question.correct_index:
+            answers_changed += 1
+        question.stem = item.stem.strip()
+        question.options = item.options
+        question.correct_index = new_index
+        question.explanation = item.explanation.strip()
+        question.topic = item.topic
+        question.difficulty = item.difficulty
+        question.figure_page = item.figure_page
+    rescored = exam.rescore_paper(db, paper_id)
+    db.commit()
+    return {"ok": True, "answers_changed": answers_changed, "scores_updated": rescored}

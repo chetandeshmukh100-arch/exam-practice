@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildApproval, flags, problems, startingAnswer, toEditable } from "./review-logic";
+import { buildApproval, changes, flags, fromSaved, problems, startingAnswer, toEditable } from "./review-logic";
 
 const item = (over = {}) => ({
   position: 1, found: true, stem: "2+2?", options: ["3", "4", "5", "6"], admin_answer: 1, ai_answer: 1,
@@ -49,5 +49,29 @@ describe("problems and approval", () => {
   });
   it("gives a missing question blank options to fill in", () => {
     expect(toEditable(item({ found: false, options: [] })).options).toEqual(["", "", "", ""]);
+  });
+});
+
+describe("editing a saved paper", () => {
+  const saved = { position: 2, stem: "2+2?", options: ["3", "4", "5", "6"], answer: "B", explanation: "Add.", topic: "number", difficulty: 2, figure_page: null };
+
+  it("turns a saved question into the editable shape", () => {
+    expect(fromSaved(saved)).toMatchObject({ position: 2, answer: 1, figure_page: null });
+  });
+
+  it("reports nothing when nothing changed", () => {
+    const list = [fromSaved(saved)];
+    expect(changes(list, list.map((q) => ({ ...q })))).toEqual([]);
+  });
+
+  it("names what changed on each question", () => {
+    const original = [fromSaved(saved)];
+    const edited = [{ ...original[0], answer: 2, options: ["3", "4", "5", "7"], figure_page: 3 }];
+    expect(changes(original, edited)).toEqual([{ position: 2, what: ["answer", "text", "figure"] }]);
+  });
+
+  it("sends the new answer as a letter", () => {
+    const q = { ...fromSaved(saved), answer: 3 };
+    expect(buildApproval([q]).questions[0].answer).toBe("D");
   });
 });

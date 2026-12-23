@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import EditQuestions from "./EditQuestions";
 import Review from "./Review";
 import Summary from "./Summary";
 import { cleanKey, validateUpload } from "../upload-logic";
@@ -28,6 +29,7 @@ export default function Admin() {
   const [msg, setMsg] = useState("");
   const [viewing, setViewing] = useState(null);
   const [reviewing, setReviewing] = useState(null);
+  const [editing, setEditing] = useState(null);
 
   const loadAll = () => {
     api("/api/admin/profiles").then(setProfiles);
@@ -40,6 +42,7 @@ export default function Admin() {
   };
 
   if (reviewing) return <Review paperId={reviewing} onClose={(done) => { setReviewing(null); if (done) setMsg("Approved. Learners now see these as text questions."); loadAll(); }} />;
+  if (editing) return <EditQuestions paperId={editing} onClose={(note) => { setEditing(null); if (note) setMsg(note); loadAll(); }} />;
   if (viewing) return <Summary attemptId={viewing} onBack={() => setViewing(null)} />;
   const learners = profiles.filter((p) => p.role === "learner" && p.active);
 
@@ -52,7 +55,7 @@ export default function Admin() {
       </div>
       {msg && <p className={msg.startsWith("Error") ? "error" : "ok"}>{msg}</p>}
       {tab === "learners" && <People profiles={profiles} run={run} />}
-      {tab === "papers" && <Papers papers={papers} learners={learners} run={run} onReview={setReviewing} />}
+      {tab === "papers" && <Papers papers={papers} learners={learners} run={run} onReview={setReviewing} onEdit={setEditing} />}
       {tab === "attempts" && (
         <div className="card">
           {attempts.length === 0 ? <p>No attempts yet.</p> : (
@@ -101,7 +104,7 @@ function People({ profiles, run }) {
   );
 }
 
-function Papers({ papers, learners, run, onReview }) {
+function Papers({ papers, learners, run, onReview, onEdit }) {
   const [text, setText] = useState("");
   const [pick, setPick] = useState({}); // paperId -> Set of learner ids
 
@@ -130,8 +133,9 @@ function Papers({ papers, learners, run, onReview }) {
         <div className="card stack" key={p.id}>
           <div className="row"><div><strong>{p.title}</strong>
             <div className="muted">{p.section} · {p.question_count} questions · {p.minutes} min · {p.status}{p.kind === "pages" ? ` · scanned, ${p.page_count} pages` : ""}</div></div>
+            <span className="row">{p.kind === "questions" && <button onClick={() => onEdit(p.id)}>Edit questions</button>}
             <button onClick={() => run(() => api(`/api/admin/papers/${p.id}`, { method: "PATCH", body: { status: p.status === "pulled" ? "published" : "pulled" } }))}>
-              {p.status === "pulled" ? "Restore" : "Pull"}</button></div>
+              {p.status === "pulled" ? "Restore" : "Pull"}</button></span></div>
           {p.kind === "pages" && <Extraction paper={p} run={run} onReview={onReview} />}
           <div className="row">Assign to:
             {learners.map((l) => (

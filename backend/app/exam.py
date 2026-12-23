@@ -38,6 +38,22 @@ def finalise(db: Session, attempt: Attempt, expired: bool) -> Attempt:
     return attempt
 
 
+def rescore_paper(db: Session, paper_id: int) -> int:
+    """Re-mark every finished attempt of a paper after its answer key changed.
+    Returns how many scores changed. Does not commit."""
+    questions = [q for _, q in paper_questions(db, paper_id)]
+    changed = 0
+    for attempt in db.scalars(select(Attempt).where(
+            Attempt.paper_id == paper_id, Attempt.status != "in_progress")):
+        picked = {a.question_id: a.selected for a in db.scalars(
+            select(AttemptAnswer).where(AttemptAnswer.attempt_id == attempt.id))}
+        score = sum(1 for q in questions if picked.get(q.id) == q.correct_index)
+        if score != attempt.score:
+            attempt.score = score
+            changed += 1
+    return changed
+
+
 def settle(db: Session, attempt: Attempt) -> Attempt:
     """Auto-submit if the deadline has passed."""
     if attempt.status == "in_progress" and timeutil.now() >= attempt.deadline:

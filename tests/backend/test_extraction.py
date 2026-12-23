@@ -270,3 +270,58 @@ def test_result_includes_figure_page_and_paper_info_for_the_results_screen(clien
     # the figure page is still viewable by the learner after finishing, other pages are not
     assert client.get(f"/api/papers/{pid}/pages/2", headers=KID).status_code == 200
     assert client.get(f"/api/papers/{pid}/pages/3", headers=KID).status_code == 404
+
+
+# ---- editing an approved paper ----
+def approved_paper(client, key="BADC"):
+    pid = make_scanned(client, key=key, pages=3)
+    run_extraction(client, pid)
+    assign_kid(client, pid)
+    assert client.post(f"/api/admin/papers/{pid}/extraction/approve", json=approve_body(client, pid), headers=ADMIN).status_code == 200
+    return pid
+
+
+def test_edit_screen_loads_the_questions_with_their_answers(client):
+    pid = approved_paper(client)
+    r = client.get(f"/api/admin/papers/{pid}/questions", headers=ADMIN).json()
+    assert [q["answer"] for q in r["items"]] == list("BADC") and r["page_count"] == 3
+    assert client.get(f"/api/admin/papers/{pid}/questions", headers=KID).status_code == 403
+
+
+def test_edit_needs_text_questions(client):
+    pid = make_scanned(client)
+    assert client.get(f"/api/admin/papers/{pid}/questions", headers=ADMIN).status_code == 409
+    assert client.put(f"/api/admin/papers/{pid}/questions", json={"questions": []}, headers=ADMIN).status_code in (409, 422)
+
+
+def test_edit_changes_text_and_answer_and_fixes_finished_scores(client):
+    pid = approved_paper(client)
+    url = f"/api/admin/papers/{pid}/questions"
+    aid = client.post(f"/api/papers/{pid}/start", headers=KID).json()["attempt_id"]
+    qs = client.get(f"/api/attempts/{aid}", headers=KID).json()["questions"]
+    for q, pick in zip(qs, [1, 0, 3, 2]):          # all four match the key BADC
+        client.put(f"/api/attempts/{aid}/answers/{q['id']}", json={"selected": pick}, headers=KID)
+    assert client.post(f"/api/attempts/{aid}/submit", headers=KID).json()["score"] == 4
+    body = {"questions": client.get(url, headers=ADMIN).json()["items"]}
+    body["questions"][0]["answer"] = "C"            # the key was wrong on Q1
+    body["questions"][1]["stem"] = "Fixed wording"
+    body["questions"][2]["figure_page"] = 2
+    r = client.put(url, json=body, headers=ADMIN)
+    assert r.status_code == 200 and r.json() == {"ok": True, "answers_changed": 1, "scores_updated": 1}
+    res = client.get(f"/api/attempts/{aid}/result", headers=KID).json()
+    assert res["score"] == 3 and res["questions"][0]["correct_index"] == 2
+    assert res["questions"][1]["stem"] == "Fixed wording" and res["questions"][2]["figure_page"] == 2
+
+
+def test_edit_validation_and_in_progress_block(client):
+    pid = approved_paper(client)
+    url = f"/api/admin/papers/{pid}/questions"
+    good = client.get(url, headers=ADMIN).json()["items"]
+    assert client.put(url, json={"questions": good[:3]}, headers=ADMIN).status_code == 422
+    for change in [{"stem": ""}, {"explanation": ""}, {"options": ["a", "a", "b", "c"]},
+                   {"options": ["a", "b", "c"], "answer": "A"}, {"figure_page": 9}]:
+        bad = [dict(q) for q in good]; bad[1].update(change)
+        assert client.put(url, json={"questions": bad}, headers=ADMIN).status_code == 422, change
+    assert client.get(url, headers=ADMIN).json()["items"] == good          # nothing changed
+    client.post(f"/api/papers/{pid}/start", headers=KID)
+    assert client.put(url, json={"questions": good}, headers=ADMIN).status_code == 409
