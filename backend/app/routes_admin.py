@@ -1,9 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from . import pages
 from .auth import require_admin
+from .config import settings
 from .db import get_db
 from .models import (Assignment, Attempt, Paper, PaperQuestion, Profile, Question)
 from .schemas import (LETTERS, AssignIn, PaperImport, PaperStatusIn, ProfileIn, ProfilePatch)
@@ -83,6 +85,7 @@ def list_papers(db: Session = Depends(get_db)):
                                    .where(Assignment.paper_id == p.id)))
         out.append({"id": p.id, "title": p.title, "exam": p.exam, "section": p.section,
                     "minutes": p.minutes, "status": p.status, "question_count": count,
+                    "kind": p.kind, "page_count": p.page_count,
                     "assigned_to": learners, "created_at": iso(p.created_at)})
     return out
 
@@ -123,3 +126,59 @@ def list_attempts(db: Session = Depends(get_db)):
     return [{"id": a.id, "paper": title, "learner": name or username, "status": a.status,
              "score": a.score, "started_at": iso(a.started_at),
              "submitted_at": iso(a.submitted_at)} for a, title, name, username in rows]
+
+
+def _read_limited(f: UploadFile) -> bytes:
+    data = f.file.read(settings.max_file_bytes + 1)
+    if len(data) > settings.max_file_bytes:
+        raise HTTPException(413, f"{f.filename}: larger than {settings.max_file_bytes // (1024 * 1024)} MB")
+    return data
+
+
+@router.post("/papers/upload", status_code=201)
+def upload_paper(
+    title: str = Form(..., min_length=1, max_length=200),
+    section: str = Form(..., min_length=1, max_length=40),
+    minutes: int = Form(..., ge=1, le=180),
+    question_count: int = Form(..., ge=1, le=100),
+    answer_key: str = Form(...),
+    exam: str = Form("selective", max_length=40),
+    files: list[UploadFile] = File(...),
+    me: Profile = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """A scanned or photographed paper: the pages are shown as images and answered A-D."""
+    n_opts = settings.options_per_question
+    key = "".join(answer_key.split()).upper()
+    letters = LETTERS[:n_opts]
+    if len(key) != question_count:
+        raise HTTPException(422, f"The answer key has {len(key)} answers but the paper has {question_count} questions")
+    if any(c not in letters for c in key):
+        raise HTTPException(422, f"The answer key may only use the letters {', '.join(letters)}")
+    loaded, total = [], 0
+    for f in files:
+        data = _read_limited(f)
+        total += len(data)
+        if total > settings.max_upload_bytes:
+            raise HTTPException(413, f"Files are larger than {settings.max_upload_bytes // (1024 * 1024)} MB in total")
+        loaded.append((f.filename or "file", data))
+    page_images = pages.process_uploads(loaded)  # validates everything before anything is saved
+
+    paper = Paper(title=title.strip(), exam=exam, section=section, minutes=minutes,
+                  status="published", created_by=me.id, kind="pages", page_count=len(page_images))
+    db.add(paper)
+    db.flush()
+    for pos, letter in enumerate(key, start=1):
+        q = Question(stem=f"Question {pos}", options=list(letters), correct_index=letters.index(letter),
+                     explanation="", topic="", difficulty=3)
+        db.add(q)
+        db.flush()
+        db.add(PaperQuestion(paper_id=paper.id, position=pos, question_id=q.id))
+    try:
+        pages.save_pages(paper.id, page_images)
+        db.commit()
+    except Exception:
+        db.rollback()
+        pages.remove_pages(paper.id)
+        raise HTTPException(500, "Could not save the pages")
+    return {"id": paper.id, "question_count": question_count, "page_count": len(page_images)}

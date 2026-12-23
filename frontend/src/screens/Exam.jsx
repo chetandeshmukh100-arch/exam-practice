@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api";
+import PageViewer from "./PageViewer";
 import { LETTERS, clockOffsetMs, enqueue, formatClock, questionStatus, reviewSummary, secondsLeft } from "../exam-logic";
 
 export default function Exam({ attemptId, onDone, onExit }) {
@@ -205,33 +206,44 @@ export default function Exam({ attemptId, onDone, onExit }) {
   }
 
   const last = index === questions.length - 1;
+  const pagesMode = attempt.paper.kind === "pages";
+  const questionCard = (
+    <div className="card">
+      <div className="row">
+        <strong>Question {current.position} of {questions.length}</strong>
+        <button className={current.flagged ? "flag on" : "flag"} onClick={toggleFlag}>
+          {current.flagged ? "Flagged" : "Flag for review"}
+        </button>
+      </div>
+      {!pagesMode && <p className="stem">{current.stem}</p>}
+      {pagesMode && <p className="muted">Read the question on the pages, then choose your answer.</p>}
+      <div className={pagesMode ? "options letters" : "options"} role="radiogroup">
+        {current.options.map((text, i) => (
+          <button key={i} role="radio" aria-checked={current.selected === i}
+                  className={`option ${current.selected === i ? "picked" : ""}`} onClick={() => choose(i)}>
+            <span className="letter">{LETTERS[i]}</span> {pagesMode ? "" : text}
+          </button>
+        ))}
+      </div>
+      <div className="row">
+        <button disabled={index === 0} onClick={() => goTo(index - 1)}>Previous</button>
+        {last
+          ? <button className="primary" onClick={openReview}>Review answers</button>
+          : <button className="primary" onClick={() => goTo(index + 1)}>Next</button>}
+      </div>
+    </div>
+  );
   return (
     <div className="stack">
       {header}{banner}
-      <div className="card">
-        <div className="row">
-          <strong>Question {current.position} of {questions.length}</strong>
-          <button className={current.flagged ? "flag on" : "flag"} onClick={toggleFlag}>
-            {current.flagged ? "Flagged" : "Flag for review"}
-          </button>
+      {pagesMode ? (
+        <div className="split">
+          <PageViewer paperId={attempt.paper.id} count={attempt.paper.page_count} />
+          <div className="stack side">{questionCard}{palette}</div>
         </div>
-        <p className="stem">{current.stem}</p>
-        <div className="options" role="radiogroup">
-          {current.options.map((text, i) => (
-            <button key={i} role="radio" aria-checked={current.selected === i}
-                    className={`option ${current.selected === i ? "picked" : ""}`} onClick={() => choose(i)}>
-              <span className="letter">{LETTERS[i]}</span> {text}
-            </button>
-          ))}
-        </div>
-        <div className="row">
-          <button disabled={index === 0} onClick={() => goTo(index - 1)}>Previous</button>
-          {last
-            ? <button className="primary" onClick={openReview}>Review answers</button>
-            : <button className="primary" onClick={() => goTo(index + 1)}>Next</button>}
-        </div>
-      </div>
-      {palette}
+      ) : (
+        <>{questionCard}{palette}</>
+      )}
       <button className="link" onClick={openReview}>Go to review page</button>
     </div>
   );

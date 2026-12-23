@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import exam, timeutil
+from . import exam, pages, timeutil
 from .auth import current_profile, require_learner
 from .db import get_db
 from .models import Assignment, Attempt, AttemptAnswer, Paper, PaperQuestion, Profile
@@ -56,7 +57,7 @@ def attempt_state(attempt_id: int, p: Profile = Depends(require_learner),
     paper = db.get(Paper, attempt.paper_id)
     base = {"id": attempt.id, "status": attempt.status, "mode": attempt.mode,
             "paper": {"id": paper.id, "title": paper.title, "section": paper.section,
-                      "minutes": paper.minutes},
+                      "minutes": paper.minutes, "kind": paper.kind, "page_count": paper.page_count},
             "started_at": iso(attempt.started_at), "deadline": iso(attempt.deadline),
             "server_now": iso(timeutil.now())}
     if attempt.status != "in_progress":
@@ -116,3 +117,22 @@ def result(attempt_id: int, p: Profile = Depends(current_profile),
     return {"id": attempt.id, "status": attempt.status, "paper_title": paper.title,
             "score": attempt.score, "total": len(items), "seconds_used": used,
             "minutes_allowed": paper.minutes, "questions": items}
+
+
+@router.get("/papers/{paper_id}/pages/{page}")
+def paper_page(paper_id: int, page: int, p: Profile = Depends(current_profile),
+               db: Session = Depends(get_db)):
+    paper = db.get(Paper, paper_id)
+    if paper is None or paper.kind != "pages" or not (1 <= page <= paper.page_count):
+        raise HTTPException(404, "Page not found")
+    if p.role != "admin":
+        # A learner may view the pages only once they have started this paper.
+        started = db.scalar(select(Attempt).where(Attempt.paper_id == paper_id, Attempt.learner_id == p.id))
+        assigned = db.scalar(select(Assignment).where(Assignment.paper_id == paper_id, Assignment.learner_id == p.id))
+        if started is None or assigned is None or paper.status != "published":
+            raise HTTPException(404, "Page not found")
+    path = pages.page_path(paper_id, page)
+    if not path.is_file():
+        raise HTTPException(404, "Page not found")
+    return FileResponse(path, media_type="image/jpeg",
+                        headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})

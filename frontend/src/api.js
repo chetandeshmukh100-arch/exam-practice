@@ -14,17 +14,18 @@ export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (t) => localStorage.setItem(TOKEN_KEY, t);
 export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 
-export async function api(path, { method = "GET", body } = {}) {
+export async function api(path, { method = "GET", body, form } = {}) {
   const token = getToken();
   let res;
   try {
     res = await fetch(`${BASE}${path}`, {
       method,
       headers: {
-        "Content-Type": "application/json",
+        // For file uploads the browser sets the multipart Content-Type itself.
+        ...(form ? {} : { "Content-Type": "application/json" }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
     });
   } catch {
     throw new ApiError(0, SERVER_DOWN); // network failure: nothing answered
@@ -48,4 +49,16 @@ export async function login(username, password) {
   const data = await api("/api/auth/login", { method: "POST", body: { username, password } });
   setToken(data.token);
   return data.user;
+}
+
+// Fetch an image the server only shows to signed-in people; returns a URL for <img src>.
+export async function imageUrl(path) {
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, { headers: { Authorization: `Bearer ${getToken()}` } });
+  } catch {
+    throw new ApiError(0, SERVER_DOWN);
+  }
+  if (!res.ok) throw new ApiError(res.status, friendlyMessage(res.status, null, res.statusText));
+  return URL.createObjectURL(await res.blob());
 }

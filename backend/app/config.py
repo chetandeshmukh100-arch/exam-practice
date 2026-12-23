@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +18,14 @@ class Settings(BaseSettings):
     max_seconds_per_save: float = 600
     login_max_failures: int = 5
     login_window_seconds: int = 600
+    # Uploaded paper pages (local disk). Render free has no persistent disk: use Supabase Storage there (MLP 4).
+    upload_dir: str = str(Path(__file__).resolve().parent.parent / "uploads")
+    max_file_bytes: int = 20 * 1024 * 1024
+    max_upload_bytes: int = 50 * 1024 * 1024
+    max_upload_files: int = 30
+    max_pages: int = 60
+    max_image_pixels: int = 40_000_000
+    page_width_px: int = 1600
 
 
 settings = Settings()

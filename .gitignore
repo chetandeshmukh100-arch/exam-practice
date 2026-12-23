@@ -10,3 +10,4 @@ dev.db
 dist/
 *.pyc
 .vite/
+uploads/

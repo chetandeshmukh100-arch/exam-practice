@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select
+from sqlalchemy import inspect, select, text
 
 from .config import settings
 from .db import SessionLocal, engine
@@ -14,8 +14,19 @@ from .security import hash_password
 from .routes_learner import router as learner_router
 
 
+def add_missing_columns() -> None:
+    """Tiny migration: databases made by an earlier version get the new columns (data is kept)."""
+    cols = {c["name"] for c in inspect(engine).get_columns("papers")}
+    with engine.begin() as conn:
+        if "kind" not in cols:
+            conn.execute(text("ALTER TABLE papers ADD COLUMN kind VARCHAR(10) NOT NULL DEFAULT 'questions'"))
+        if "page_count" not in cols:
+            conn.execute(text("ALTER TABLE papers ADD COLUMN page_count INTEGER NOT NULL DEFAULT 0"))
+
+
 def init_db() -> None:
     Base.metadata.create_all(engine)
+    add_missing_columns()
     username = settings.first_admin_username.strip().lower()
     with SessionLocal() as db:
         no_admin = db.scalar(select(Profile).where(Profile.role == "admin")) is None

@@ -29,17 +29,17 @@ export default function Summary({ attemptId, onBack }) {
             <strong>Question {q.position}</strong>
             <span>{q.correct ? "Correct" : q.selected === null ? "Not answered" : "Incorrect"} · {formatClock(q.seconds)}</span>
           </div>
-          <p className="stem">{q.stem}</p>
+          {q.explanation && <p className="stem">{q.stem}</p>}
           <ul className="plain">
             {q.options.map((o, i) => (
               <li key={i} className={i === q.correct_index ? "good" : i === q.selected ? "bad" : ""}>
-                {LETTERS[i]}. {o}
+                {o === LETTERS[i] ? LETTERS[i] : `${LETTERS[i]}. ${o}`}
                 {i === q.correct_index && " ✓ correct answer"}
                 {i === q.selected && i !== q.correct_index && " ✗ your answer"}
               </li>
             ))}
           </ul>
-          <p className="explain"><strong>How to solve it:</strong> {q.explanation}</p>
+          {q.explanation && <p className="explain"><strong>How to solve it:</strong> {q.explanation}</p>}
         </div>
       ))}
     </div>

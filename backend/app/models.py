@@ -40,6 +40,8 @@ class Paper(Base):
     section: Mapped[str] = mapped_column(String(40))
     minutes: Mapped[int] = mapped_column(Integer)
     status: Mapped[str] = mapped_column(String(12), default="published")  # draft|published|pulled
+    kind: Mapped[str] = mapped_column(String(10), default="questions", server_default="questions")  # questions | pages
+    page_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_by: Mapped[int] = mapped_column(ForeignKey("profiles.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 

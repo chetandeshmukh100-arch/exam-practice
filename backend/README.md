@@ -22,3 +22,6 @@ Build: `pip install -r requirements.txt`. Start: `uvicorn app.main:app --host 0.
 - Every request needs a valid login token for an active account; deactivating someone takes effect immediately.
 - Correct answers and explanations are never sent while an attempt is running.
 - The deadline is checked on the server; late answers are rejected.
+
+## Uploaded papers
+Scanned papers (PDF/JPG/PNG) are converted to page images under `backend/uploads/` (not committed). On Render free there is no persistent disk, so production storage moves to Supabase Storage in MLP 4.

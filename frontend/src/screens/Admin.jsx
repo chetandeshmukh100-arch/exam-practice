@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import Summary from "./Summary";
+import { cleanKey, validateUpload } from "../upload-logic";
 
 const SAMPLE = `{
   "title": "Maths practice 1",
@@ -114,6 +115,7 @@ function Papers({ papers, learners, run }) {
 
   return (
     <div className="stack">
+      <UploadPaper run={run} />
       <div className="card stack">
         <h3>Import a paper (JSON)</h3>
         <input type="file" accept="application/json,.json" onChange={async (e) => { const f = e.target.files[0]; if (f) setText(await f.text()); }} />
@@ -124,7 +126,7 @@ function Papers({ papers, learners, run }) {
       {papers.map((p) => (
         <div className="card stack" key={p.id}>
           <div className="row"><div><strong>{p.title}</strong>
-            <div className="muted">{p.section} · {p.question_count} questions · {p.minutes} min · {p.status}</div></div>
+            <div className="muted">{p.section} · {p.question_count} questions · {p.minutes} min · {p.status}{p.kind === "pages" ? ` · scanned, ${p.page_count} pages` : ""}</div></div>
             <button onClick={() => run(() => api(`/api/admin/papers/${p.id}`, { method: "PATCH", body: { status: p.status === "pulled" ? "published" : "pulled" } }))}>
               {p.status === "pulled" ? "Restore" : "Pull"}</button></div>
           <div className="row">Assign to:
@@ -136,6 +138,54 @@ function Papers({ papers, learners, run }) {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+function UploadPaper({ run }) {
+  const [title, setTitle] = useState("");
+  const [section, setSection] = useState("maths");
+  const [minutes, setMinutes] = useState(40);
+  const [count, setCount] = useState(35);
+  const [key, setKey] = useState("");
+  const [files, setFiles] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [fileInput, setFileInput] = useState(0); // changing this resets the file picker
+
+  const problems = validateUpload({ files, key, count: Number(count) });
+  const typed = cleanKey(key).length;
+
+  const send = async () => {
+    const form = new FormData();
+    form.append("title", title);
+    form.append("section", section);
+    form.append("minutes", String(minutes));
+    form.append("question_count", String(count));
+    form.append("answer_key", cleanKey(key));
+    files.forEach((f) => form.append("files", f));
+    setBusy(true);
+    await run(() => api("/api/admin/papers/upload", { method: "POST", form }), "Paper uploaded. Assign it to a learner below.");
+    setBusy(false);
+  };
+
+  return (
+    <div className="card stack">
+      <h3>Upload a paper (PDF, JPG or PNG)</h3>
+      <p className="muted">The child sees the pages and picks A-D for each question. You type the answer key. Only upload material you are allowed to use, and remove children's names first.</p>
+      <div className="row">
+        <input placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input placeholder="Section" value={section} onChange={(e) => setSection(e.target.value)} />
+        <label>Minutes <input type="number" min="1" max="180" value={minutes} onChange={(e) => setMinutes(e.target.value)} style={{ width: 80 }} /></label>
+        <label>Questions <input type="number" min="1" max="100" value={count} onChange={(e) => setCount(e.target.value)} style={{ width: 80 }} /></label>
+      </div>
+      <input key={fileInput} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+             onChange={(e) => setFiles([...e.target.files])} />
+      <textarea rows={3} placeholder="Answer key, in order, for example BADCABD... (letters A to D)" value={key} onChange={(e) => setKey(e.target.value)} />
+      <div className="muted">{typed} of {count || 0} answers typed</div>
+      {files.length > 0 && problems.length > 0 && <ul className="error">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+      <div><button className="primary" disabled={busy || !title.trim() || problems.length > 0}
+        onClick={async () => { await send(); setFiles([]); setKey(""); setFileInput((n) => n + 1); }}>
+        {busy ? "Uploading…" : "Upload paper"}</button></div>
     </div>
   );
 }

@@ -134,6 +134,13 @@ Change any of these and the specs will follow.
 
 Both parents are admins and can do everything below. Learners can do none of it.
 
+**H0. Scanned paper, pages as-is (delivered early, in MLP 1).** As an admin, I can upload PDF, JPG or PNG files as a paper and type its answer key, and the learner sits it by viewing the pages.
+- Files are checked by content, not name; limits are 20 MB per file, 50 MB and 30 files per upload, 60 pages in total; ZIP files are not accepted yet.
+- Every file is decoded and re-saved as a plain image, so the original upload is never stored or served.
+- The answer key must have one letter A-D per question; a mismatch or a bad file rejects the whole upload and saves nothing.
+- Pages are visible only to admins and to an assigned learner who has started the paper.
+- Exception to one-question-at-a-time: pages show together, with the answer controls beside them. Time per question is attributed to the question currently selected.
+
 **H1. Upload files.** As an admin, I can drag and drop one or many files, or pick them, to upload.
 - Accepted types: PDF, JPG, PNG, DOCX, TXT. Type is checked from file content, not the extension.
 - Maximum 20 MB per file. A file over 20 MB is rejected with the file name and reason; other files in the batch still upload.
