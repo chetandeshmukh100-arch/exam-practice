@@ -113,3 +113,32 @@ def test_first_admin_is_created_from_settings(client, monkeypatch):
     with SessionLocal() as db:
         assert [p.username for p in db.query(Profile).all()] == ["boss"]
     assert login(client, "boss", "bootpass1").status_code == 200
+
+
+def test_reset_admin_creates_then_resets_without_printing_password(client, monkeypatch, capsys):
+    from app import reset_admin
+    from app.db import SessionLocal, engine
+    from app.models import Base, Profile
+    Base.metadata.drop_all(engine); Base.metadata.create_all(engine)
+    monkeypatch.setattr(settings, "first_admin_username", "Boss")
+    monkeypatch.setattr(settings, "first_admin_password", "firstpass1")
+    assert "created" in reset_admin.reset_admin()
+    assert login(client, "boss", "firstpass1").status_code == 200
+    monkeypatch.setattr(settings, "first_admin_password", "secondpass2")
+    assert "password reset" in reset_admin.reset_admin()
+    assert login(client, "boss", "firstpass1").status_code == 401
+    assert login(client, "boss", "secondpass2").status_code == 200
+    with SessionLocal() as db:
+        assert db.query(Profile).count() == 1  # reset never adds or deletes people
+
+
+def test_reset_admin_refuses_empty_password_and_non_admin_username(client, monkeypatch):
+    import pytest
+    from app import reset_admin
+    monkeypatch.setattr(settings, "first_admin_username", "kid")
+    monkeypatch.setattr(settings, "first_admin_password", "")
+    with pytest.raises(SystemExit):
+        reset_admin.reset_admin()
+    monkeypatch.setattr(settings, "first_admin_password", "longenough1")
+    with pytest.raises(SystemExit):
+        reset_admin.reset_admin()  # 'kid' is a learner

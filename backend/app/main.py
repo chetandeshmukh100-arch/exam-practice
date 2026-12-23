@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -16,10 +17,14 @@ from .routes_learner import router as learner_router
 def init_db() -> None:
     Base.metadata.create_all(engine)
     username = settings.first_admin_username.strip().lower()
-    if not username or not settings.first_admin_password:
-        return
     with SessionLocal() as db:
-        if db.scalar(select(Profile).where(Profile.role == "admin")) is None:
+        no_admin = db.scalar(select(Profile).where(Profile.role == "admin")) is None
+        if no_admin and not (username and settings.first_admin_password):
+            logging.getLogger("uvicorn.error").warning(
+                "No admin account exists. Set FIRST_ADMIN_USERNAME and FIRST_ADMIN_PASSWORD "
+                "in backend/.env, then run: python -m app.reset_admin")
+            return
+        if no_admin:
             db.add(Profile(username=username, name="Admin", role="admin", active=True,
                            password_hash=hash_password(settings.first_admin_password)))
             db.commit()
