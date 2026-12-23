@@ -1,10 +1,10 @@
 # Spec (placeholder)
 Features: admin topics/difficulty/sample papers; daily timed paper; per-question answer+time; reports; adaptive next paper; local generator via claude -p.
-Proposed stack: Cloudflare Pages (frontend) + Workers/D1 or Supabase free tier (backend/db); Python generator locally.
+Stack: React (frontend) + FastAPI on Render free plan (API) + Supabase free plan (Postgres, Google auth, private Storage); Python generator on the home computer using claude -p. AI runs only on the home computer.
 
 ## Prerequisites (hardware)
 
-Hosting is all free cloud (Cloudflare Pages + Supabase), so hardware needs are small.
+Hosting is all free cloud (Render + Supabase), so hardware needs are small.
 
 ### Admin / generator computer
 - Any laptop or desktop from the last ~8 years; 8 GB RAM comfortable (4 GB OK without Docker).
@@ -27,7 +27,7 @@ Hosting is all free cloud (Cloudflare Pages + Supabase), so hardware needs are s
 
 ### Free-tier limits to watch
 - Supabase free: 500 MB database, 1 GB storage; projects pause after ~7 days of inactivity (daily use avoids this).
-- Cloudflare Pages free: effectively unlimited for this traffic.
+- Render free: instances sleep after ~15 minutes idle (slow first load); 512 MB RAM; no persistent disk, so files go to Supabase Storage.
 - Claude usage: `claude -p` draws on plan limits or API credits; batch generation keeps this predictable.
 
 Optional: a printer for paper copies; a second monitor for reviewing generated papers.

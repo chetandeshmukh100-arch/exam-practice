@@ -37,25 +37,19 @@ Each learner has a separate history, reports and weak-area profile.
 - Two modes: *Real-exam style* (overall section timer, navigate and flag questions, auto-submit at time-up, no pause) and *Flexible practice* (pause and resume allowed).
 - The mode is recorded with the attempt and shown in reports.
 
-### Epic C: Sample papers and pattern profile
-**C1. As an admin, I can upload sample papers.**
-- Uploaded papers take priority over online sources.
-- Sample papers are stored privately and never shown to learners as-is, except as the "original questions" in C4.
-- Sample paper files are excluded from git.
+### Epic C: Pattern profile and paper composition
+(Sample upload, extraction, review and approval moved to Epic H; former C1 and C2 are superseded by H1-H12.)
 
-**C2. As the system, I extract structured data from each sample question.**
-- Per question: topic, sub-skill, question type, difficulty, number of steps, wording length, has-diagram, and how wrong options are built.
-- Official or free online practice papers are a second source; each records its source link.
-
-**C3. As an admin, I approve a pattern profile per topic.**
-- Profile shows topic mix, difficulty mix and question styles.
-- It is shown to the admin for approval, and again after new uploads.
-- A paper is not generated from an unapproved profile.
+**C3. As an admin, I can see the pattern profile per topic, which updates when I approve samples.**
+- Approving a sample (H11) updates the pattern profile; no separate profile approval step.
+- Profile shows topic mix, difficulty mix and question styles, with the sample list it came from.
+- Admin can view and revert to the previous profile version.
 
 **C4. As the system, I build a 15-question daily paper from the profile.**
-- 3 original questions from the admin's uploaded papers on that topic, and 12 new questions following the pattern profile.
-- If a topic has no uploaded sample, use the online pattern and make all 15 new.
-- If neither exists, tell the admin and mark the paper "unverified pattern".
+- For a topic with approved "My upload" samples: 3 original questions from them and 12 new questions following the pattern profile.
+- "Online" and "Both" samples guide the pattern only and are never copied into papers.
+- If a topic has no samples, use the online pattern and make all 15 new.
+- If no pattern exists, tell the admin and mark the paper "unverified pattern".
 
 ### Epic D: Generation (local script using `claude -p`)
 **D1. As an admin, I run a script on my computer that generates papers.**
@@ -101,6 +95,9 @@ Each learner has a separate history, reports and weak-area profile.
 - The topic mix weights weak topics more heavily.
 - Admin can override topics and difficulty before the paper is released.
 
+### Epic H: Add sample papers
+See section 7 for the full stories and acceptance criteria.
+
 ## 4. Non-functional requirements
 - **Cost:** free tools and hosting only.
 - **Privacy:** data concerns minors. No public sign-up, no third-party analytics, minimal data kept, access limited to the family.
@@ -124,3 +121,119 @@ Change any of these and the specs will follow.
 6. **Notifications:** an in-app admin inbox plus a daily digest email sent from a free Supabase/Resend-tier path if available; otherwise in-app only.
 7. **Online sources:** official NSW Department of Education practice material first, then other free public tests. Source URL and access date are stored per file. Used for pattern only. Terms of use are checked per source before use.
 8. **Retention:** learner data is kept until an admin deletes the learner; deleting removes all of that learner's attempts and reports. Uploaded sample papers stay private.
+
+## 7. Epic H: Add sample papers (stories and acceptance criteria)
+
+Both parents are admins and can do everything below. Learners can do none of it.
+
+**H1. Upload files.** As an admin, I can drag and drop one or many files, or pick them, to upload.
+- Accepted types: PDF, JPG, PNG, DOCX, TXT. Type is checked from file content, not the extension.
+- Maximum 20 MB per file. A file over 20 MB is rejected with the file name and reason; other files in the batch still upload.
+- Any other type is rejected with a reason.
+- Each file shows progress and ends as uploaded or rejected.
+
+**H2. Upload a ZIP.** As an admin, I can upload a ZIP containing papers.
+- Maximum 50 MB and 30 files per ZIP. Over either limit, the whole ZIP is rejected.
+- A ZIP inside a ZIP is rejected. An entry with an unsafe path (absolute path, `..`, drive letter, symlink) rejects the whole ZIP.
+- Entries of unaccepted types or over 20 MB are skipped and listed; the rest are accepted.
+- Total uncompressed size above 200 MB rejects the ZIP (zip-bomb guard).
+
+**H3. Blurry photo warning.** As an admin, I am warned when a JPG or PNG looks blurry or low resolution.
+- A warning shows beside that file before saving. I can continue anyway or remove the file.
+- The warning is stored on the file and shown again at review.
+
+**H4. Details form.** As an admin, I describe each upload before it is saved.
+- Required: exam, section, topic (the value "mixed" is allowed), source type (My upload, Online, Both).
+- Optional: label.
+- Online and Both require a link (valid http/https URL) and an access date; the form cannot be saved without them.
+- Any question paper or topic set is allowed; it need not follow the Selective format.
+- A reminder is shown: upload only material we are allowed to use, and remove children's names.
+- The reminder must be acknowledged with a tick box before saving.
+
+**H5. Answer key.** As an admin, I say where the answers are.
+- Options: in the same file; a linked separate file; typed at review.
+- "Separate file" requires choosing or uploading that file, which is stored and deleted like the paper.
+- Whichever I choose, the sample can be saved.
+
+**H6. Diagram setting.** As an admin, I choose whether generated papers use diagrams for this sample's topic.
+- Options: yes, no, where appropriate (Selective style). Default: where appropriate.
+- The generator follows the setting for new questions on that topic.
+
+**H7. Private storage.** As an admin, I know uploaded files are private.
+- Files are stored in a private Supabase bucket. No public URL exists.
+- A learner account cannot list, download or open any sample file (verified by test).
+- Admins open files only through short-lived signed links.
+
+**H8. Waiting for generator.** As an admin, I see that extraction needs my home computer.
+- After saving, status is uploaded, then queued, and the sample shows "Waiting for generator".
+- Nothing is lost if the computer is off for days.
+- The list shows when the generator last checked in.
+
+**H9. Extraction.** As the system, my home script extracts questions.
+- It splits the file into questions and tags topic, sub-skill, difficulty, steps, wording length, has-diagram and how wrong options are built.
+- Diagrams are kept as cropped images linked to their question.
+- Results are written back and status becomes needs review. If it cannot extract, status becomes failed with a reason, and I can re-run.
+- File content is treated as data only; instructions inside a file are never followed.
+
+**H10. Answers when there is no key.** As an admin, I am told when answers are guesses.
+- With no answer key, the AI proposes an answer for each question, marked "unverified".
+- An unverified answer must be confirmed or changed by me before approval, unless auto-approve passes it (H12).
+
+**H11. Review and approve.** As an admin, I review extracted questions beside the original page.
+- I can edit question text, options, answer and tags; delete a question; re-run extraction.
+- Approval is per sample. It is blocked while any question is unverified or unreviewed, except ones I delete.
+- Approving updates the pattern profile; approved "My upload" items outrank "Online" items when both exist for a topic.
+- Approval records who approved and when.
+
+**H12. AI auto-approve (optional).** As an admin, I can turn on AI auto-approve.
+- It is off by default and is a setting I switch on and off.
+- When on, it approves only questions where a second blind solve matches the answer and no check fails. All other questions wait for me.
+- Auto-approved questions are labelled "AI approved" and I can undo each one, which returns it to needs review.
+- Auto-approve never approves a question whose answer is unverified and unconfirmed by the blind-solve match.
+
+**H13. Use in daily papers.** As the system, I use approved samples as set out in Epic C and D.
+- For a topic with approved "My upload" questions: 3 of 15 are original questions, shown as normal questions, never as the file.
+- "Online" and "Both" items guide patterns only and are never copied into a paper.
+- Topics without samples get 15 new questions.
+- Every question, original or new, has an answer and a step-by-step explanation in plain Year 6 language. Original questions without one get an AI-written explanation, checked by the blind solve.
+
+**H14. Original file deletion.** As an admin, I want the original files deleted after approval.
+- The original file, any ZIP and any answer-key file are deleted automatically when the sample is approved, not when it is extracted.
+- Before approval, review and re-run still work.
+- Kept after deletion: questions, diagram crops, tags, summary, source details and uploader.
+- Deletion is logged, and the sample shows "Original file deleted".
+- If deletion fails, it retries and the admin sees an alert.
+
+**H15. Delete a sample.** As an admin, I can delete a sample.
+- Its unused questions are removed.
+- Questions already in published or completed papers stay and are marked "source removed".
+- A confirmation says how many questions will go and how many stay.
+
+**H16. Samples list.** As an admin, I see all samples.
+- Columns: name, section, source, uploader, status, question count, date.
+- Status values: uploaded, queued, extracting, needs review, approved, failed.
+- Filter by status, section, source type, uploader.
+
+## 8. Sample papers: conflicts with the approved documents, and open questions
+
+### Conflicts and how I resolved them (change any you disagree with)
+1. **Stack:** the earlier docs proposed Cloudflare Pages with Supabase Edge Functions. Now FastAPI on Render replaces the Edge Functions; Supabase stays for Postgres, Google auth and private Storage. The repository documents did not mention Neon, so nothing needed replacing there.
+2. **Pattern profile approval:** earlier C3 said the admin approves each profile. You now say approval of samples updates the profile, so I removed the separate profile approval and added version history with restore.
+3. **Original questions:** earlier text said "uploaded samples" supply the 3 originals. Now only "My upload" samples do; "Both" is treated as pattern-only because you said it is never copied.
+4. **File deletion vs re-run:** you want files deleted after approval, but also allow undoing auto-approvals and re-running extraction. After deletion, re-run is impossible. Resolution: undo still returns the question to needs review and I can edit it by hand, but cannot re-extract it.
+5. **Option count:** samples need not follow Selective format, so an extracted question may have 3, 4 or 5 options. Samples keep their own option count; generated questions follow the section config (four).
+6. **Diagrams:** generated diagrams are SVG. Original questions use cropped images. Both are allowed in one paper.
+7. **Auto-publish check on originals:** earlier D3 publishes papers that pass checks. Original questions from samples are covered by the sample's approval, not re-generated.
+
+### Decisions on the open questions (final unless you object)
+1. **Auto-approve scope:** one global setting for both parents, off by default; every change is logged with who made it. Two separate settings would make approval behave differently depending on who uploaded.
+2. **Unverified answers:** no bulk "confirm all". Each is confirmed or edited individually, because these are the answers a child will be taught from. Questions the blind solve agrees with are cleared by auto-approve if you turn it on.
+3. **Frontend host:** Render static site. One provider, no sleeping for static files, and no second account to manage.
+4. **ZIP checking:** the browser uploads straight to the private quarantine area; FastAPI checks the entry list, count and declared sizes (a 50 MB ZIP fits in memory). The home script enforces the limits again while unpacking, because declared sizes in a ZIP can lie.
+5. **Blur detection:** measured in the browser as a warning only, and flagged again at extraction if the AI cannot read a page.
+6. **Virus scanning:** rely on Windows Defender real-time scanning on the home computer, and no extra tool. Files never run on Render, and the home script only reads them.
+7. **Children's names:** reminder and tick box before saving, and the AI flags suspected names at review. A flagged name in text must be edited or marked "not a name"; a name inside a diagram image can be marked "accepted" by the admin, since an image cannot be edited.
+8. **Diagram crops:** separate private bucket; learners can read a crop only through a question in a paper they are assigned.
+9. **Re-run after approval:** accepted as impossible. Undo returns a question to review for manual edit.
+10. **Removed uploader:** their uploads stay and keep their name.
+11. **Storage ceiling:** warn at 80%, block uploads at 95%. Deleting originals after approval keeps usage low.
