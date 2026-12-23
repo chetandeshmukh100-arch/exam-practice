@@ -85,7 +85,7 @@ def list_papers(db: Session = Depends(get_db)):
                                    .where(Assignment.paper_id == p.id)))
         out.append({"id": p.id, "title": p.title, "exam": p.exam, "section": p.section,
                     "minutes": p.minutes, "status": p.status, "question_count": count,
-                    "kind": p.kind, "page_count": p.page_count, "extract_status": p.extract_status,
+                    "kind": p.kind, "page_count": p.page_count, "has_key": p.has_key, "extract_status": p.extract_status,
                     "assigned_to": learners, "created_at": iso(p.created_at)})
     return out
 
@@ -141,7 +141,7 @@ def upload_paper(
     section: str = Form(..., min_length=1, max_length=40),
     minutes: int = Form(..., ge=1, le=180),
     question_count: int = Form(..., ge=1, le=100),
-    answer_key: str = Form(...),
+    answer_key: str = Form(""),
     exam: str = Form("selective", max_length=40),
     files: list[UploadFile] = File(...),
     me: Profile = Depends(require_admin),
@@ -151,7 +151,8 @@ def upload_paper(
     n_opts = settings.options_per_question
     key = "".join(answer_key.split()).upper()
     letters = LETTERS[:n_opts]
-    if len(key) != question_count:
+    has_key = key != ""  # no key: the AI works the answers out when the paper is extracted
+    if has_key and len(key) != question_count:
         raise HTTPException(422, f"The answer key has {len(key)} answers but the paper has {question_count} questions")
     if any(c not in letters for c in key):
         raise HTTPException(422, f"The answer key may only use the letters {', '.join(letters)}")
@@ -165,10 +166,11 @@ def upload_paper(
     page_images = pages.process_uploads(loaded)  # validates everything before anything is saved
 
     paper = Paper(title=title.strip(), exam=exam, section=section, minutes=minutes,
-                  status="published", created_by=me.id, kind="pages", page_count=len(page_images))
+                  status="published", created_by=me.id, kind="pages", page_count=len(page_images), has_key=has_key)
     db.add(paper)
     db.flush()
-    for pos, letter in enumerate(key, start=1):
+    for pos in range(1, question_count + 1):
+        letter = key[pos - 1] if has_key else letters[0]  # placeholder until the AI answers
         q = Question(stem=f"Question {pos}", options=list(letters), correct_index=letters.index(letter),
                      explanation="", topic="", difficulty=3)
         db.add(q)
@@ -203,7 +205,7 @@ def get_extraction(paper_id: int, db: Session = Depends(get_db)):
     if paper is None or paper.page_count < 1:
         raise HTTPException(404, "Paper not found")
     n = db.scalar(select(func.count()).select_from(PaperQuestion).where(PaperQuestion.paper_id == paper_id))
-    key = {pos: q.correct_index for pos, q in exam.paper_questions(db, paper_id)}
+    key = {pos: q.correct_index for pos, q in exam.paper_questions(db, paper_id)} if paper.has_key else {}
     found = {e.number: e for e in db.scalars(select(ExtractedQuestion).where(ExtractedQuestion.paper_id == paper_id))}
     items = []
     for pos in range(1, n + 1):
@@ -216,7 +218,7 @@ def get_extraction(paper_id: int, db: Session = Depends(get_db)):
             "has_diagram": e.has_diagram if e else False, "topic": e.topic if e else "",
             "difficulty": e.difficulty if e else 3, "explanation": e.explanation if e else "",
             "notes": e.notes if e else "Not found by the AI: type it in from the page."})
-    return {"status": paper.extract_status, "error": paper.extract_error, "kind": paper.kind,
+    return {"status": paper.extract_status, "error": paper.extract_error, "kind": paper.kind, "has_key": paper.has_key,
             "question_count": n, "page_count": paper.page_count,
             "extra_numbers": sorted(k for k in found if k > n), "items": items}
 
@@ -249,6 +251,7 @@ def approve_extraction(paper_id: int, body: ApproveIn, db: Session = Depends(get
         question.difficulty = item.difficulty
         question.figure_page = item.figure_page
     paper.kind = "questions"
+    paper.has_key = True
     paper.extract_status = "approved"
     db.commit()
     return {"ok": True, "questions": len(rows)}

@@ -73,7 +73,7 @@ def start_attempt(db: Session, paper_id: int, learner_id: int) -> Attempt:
     paper = db.get(Paper, paper_id)
     assigned = db.scalar(select(Assignment).where(
         Assignment.paper_id == paper_id, Assignment.learner_id == learner_id))
-    if paper is None or assigned is None or paper.status != "published":
+    if paper is None or assigned is None or paper.status != "published" or not paper.has_key:
         raise HTTPException(404, "Paper not found")
     existing = db.scalar(select(Attempt).where(
         Attempt.paper_id == paper_id, Attempt.learner_id == learner_id))

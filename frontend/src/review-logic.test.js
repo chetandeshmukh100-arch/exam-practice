@@ -10,7 +10,7 @@ describe("answers", () => {
   it("trusts the admin's key first, then the AI", () => {
     expect(startingAnswer(item({ admin_answer: 3, ai_answer: 1 }))).toBe(3);
     expect(startingAnswer(item({ admin_answer: null, ai_answer: 2 }))).toBe(2);
-    expect(startingAnswer(item({ admin_answer: null, ai_answer: null }))).toBe(0);
+    expect(startingAnswer(item({ admin_answer: null, ai_answer: null }))).toBe(null);
   });
 });
 

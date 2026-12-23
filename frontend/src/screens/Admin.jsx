@@ -132,7 +132,7 @@ function Papers({ papers, learners, run, onReview, onEdit }) {
       {papers.map((p) => (
         <div className="card stack" key={p.id}>
           <div className="row"><div><strong>{p.title}</strong>
-            <div className="muted">{p.section} · {p.question_count} questions · {p.minutes} min · {p.status}{p.kind === "pages" ? ` · scanned, ${p.page_count} pages` : ""}</div></div>
+            <div className="muted">{p.section} · {p.question_count} questions · {p.minutes} min · {p.status}{p.kind === "pages" ? ` · scanned, ${p.page_count} pages${p.has_key ? "" : ", no answer key"}` : ""}</div></div>
             <span className="row">{p.kind === "questions" && <button onClick={() => onEdit(p.id)}>Edit questions</button>}
             <button onClick={() => run(() => api(`/api/admin/papers/${p.id}`, { method: "PATCH", body: { status: p.status === "pulled" ? "published" : "pulled" } }))}>
               {p.status === "pulled" ? "Restore" : "Pull"}</button></span></div>
@@ -172,14 +172,14 @@ function UploadPaper({ run }) {
     form.append("answer_key", cleanKey(key));
     files.forEach((f) => form.append("files", f));
     setBusy(true);
-    await run(() => api("/api/admin/papers/upload", { method: "POST", form }), "Paper uploaded. Assign it to a learner below.");
+    await run(() => api("/api/admin/papers/upload", { method: "POST", form }), "Paper uploaded. Next click Extract questions with AI, then review and approve.");
     setBusy(false);
   };
 
   return (
     <div className="card stack">
       <h3>Upload a paper (PDF, JPG or PNG)</h3>
-      <p className="muted">The child sees the pages and picks A-D for each question. You type the answer key. Only upload material you are allowed to use, and remove children's names first.</p>
+      <p className="muted">The child sees the pages and picks A-D for each question. The AI works out the answers; you check them before the paper goes live. Only upload material you are allowed to use, and remove children's names first.</p>
       <div className="row">
         <input placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
         <input placeholder="Section" value={section} onChange={(e) => setSection(e.target.value)} />
@@ -188,8 +188,8 @@ function UploadPaper({ run }) {
       </div>
       <input key={fileInput} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
              onChange={(e) => setFiles([...e.target.files])} />
-      <textarea rows={3} placeholder="Answer key, in order, for example BADCABD... (letters A to D)" value={key} onChange={(e) => setKey(e.target.value)} />
-      <div className="muted">{typed} of {count || 0} answers typed</div>
+      <textarea rows={3} placeholder="Answer key (optional). Leave blank and the AI finds the answers. If you type one, use letters in order, e.g. BADC..." value={key} onChange={(e) => setKey(e.target.value)} />
+      <div className="muted">{typed === 0 ? "No answer key: the AI will find the answers." : `${typed} of ${count || 0} answers typed`}</div>
       {files.length > 0 && problems.length > 0 && <ul className="error">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
       <div><button className="primary" disabled={busy || !title.trim() || problems.length > 0}
         onClick={async () => { await send(); setFiles([]); setKey(""); setFileInput((n) => n + 1); }}>

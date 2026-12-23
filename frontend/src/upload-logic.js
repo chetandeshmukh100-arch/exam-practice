@@ -17,7 +17,7 @@ export function validateUpload({ files, key, count, letters = "ABCD" }) {
   if (total > LIMITS.totalBytes) problems.push("The files are larger than 50 MB in total.");
   const k = cleanKey(key);
   if (!Number.isInteger(count) || count < 1 || count > 100) problems.push("Enter the number of questions (1 to 100).");
-  else if (k.length !== count) problems.push(`The answer key has ${k.length} answers but the paper has ${count} questions.`);
+  else if (k.length > 0 && k.length !== count) problems.push(`The answer key has ${k.length} answers but the paper has ${count} questions.`);
   if ([...k].some((c) => !letters.includes(c))) problems.push(`The answer key may only use ${letters.split("").join(", ")}.`);
   return problems;
 }

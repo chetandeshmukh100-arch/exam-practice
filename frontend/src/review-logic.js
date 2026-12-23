@@ -4,7 +4,7 @@ export const LETTERS = "ABCDEF";
 // Which answer should start selected: the admin's typed key is the truth; fall back to the AI's.
 export function startingAnswer(item) {
   if (item.admin_answer !== null && item.admin_answer !== undefined) return item.admin_answer;
-  return item.ai_answer ?? 0;
+  return item.ai_answer ?? null; // no answer from anyone: the admin must pick one
 }
 
 export function toEditable(item) {
@@ -42,6 +42,7 @@ export function problems(items) {
     const opts = q.options.map((o) => o.trim());
     if (opts.some((o) => !o)) out.push(`Question ${n}: an option is empty`);
     else if (new Set(opts).size !== opts.length) out.push(`Question ${n}: two options are the same`);
+    if (q.answer === null || q.answer === undefined) out.push(`Question ${n}: choose the correct answer`);
     if (!q.explanation.trim()) out.push(`Question ${n}: the explanation is empty`);
   }
   return out;

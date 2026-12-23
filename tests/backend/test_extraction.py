@@ -325,3 +325,27 @@ def test_edit_validation_and_in_progress_block(client):
     assert client.get(url, headers=ADMIN).json()["items"] == good          # nothing changed
     client.post(f"/api/papers/{pid}/start", headers=KID)
     assert client.put(url, json={"questions": good}, headers=ADMIN).status_code == 409
+
+
+# ---- no answer key: the AI finds the answers ----
+def test_upload_without_a_key_uses_the_ai_answers(client):
+    r = client.post("/api/admin/papers/upload", headers=ADMIN, data={
+        "title": "No key", "section": "maths", "minutes": "10", "question_count": "4"},
+        files=[("files", ("a.png", io.BytesIO(png()), "image/png"))])
+    assert r.status_code == 201, r.text
+    pid = r.json()["id"]
+    assign_kid(client, pid)
+    assert client.get("/api/papers", headers=KID).json() == []                       # not ready to sit
+    assert client.post(f"/api/papers/{pid}/start", headers=KID).status_code == 404
+    run_extraction(client, pid, ai_result(n=4))
+    ex = client.get(f"/api/admin/papers/{pid}/extraction", headers=ADMIN).json()
+    assert ex["has_key"] is False and all(i["admin_answer"] is None for i in ex["items"])
+    assert [i["ai_answer"] for i in ex["items"]] == [1, 1, 1, 1]                      # the AI said B each time
+    body = {"questions": [{"position": i["position"], "stem": i["stem"], "options": i["options"],
+                           "answer": "ABCD"[i["ai_answer"]], "explanation": i["explanation"],
+                           "topic": i["topic"], "difficulty": i["difficulty"], "figure_page": None}
+                          for i in ex["items"]]}
+    assert client.post(f"/api/admin/papers/{pid}/extraction/approve", json=body, headers=ADMIN).status_code == 200
+    assert len(client.get("/api/papers", headers=KID).json()) == 1                   # now it can be sat
+    got = client.get(f"/api/admin/papers/{pid}/questions", headers=ADMIN).json()["items"]
+    assert [q["answer"] for q in got] == [q["answer"] for q in body["questions"]]

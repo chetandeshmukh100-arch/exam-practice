@@ -50,7 +50,7 @@ export default function Review({ paperId, onClose }) {
       <div className="card row">
         <div>
           <strong>Review what the AI read</strong>
-          <div className="muted">Check each question against the pages. Your typed answer key is used unless you change it here.</div>
+          <div className="muted">Check each question against the pages. {data.has_key ? "Your typed answer key is used unless you change it here." : "You gave no answer key, so the AI's answers are used. Check each one."}</div>
           {data.extra_numbers.length > 0 && <div className="warn">The AI also found question numbers {data.extra_numbers.join(", ")}, which are not in this paper. They were ignored.</div>}
         </div>
         <button onClick={() => onClose(false)}>Back</button>

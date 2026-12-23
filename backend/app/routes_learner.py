@@ -26,7 +26,8 @@ def me(p: Profile = Depends(current_profile)):
 @router.get("/papers")
 def my_papers(p: Profile = Depends(require_learner), db: Session = Depends(get_db)):
     papers = db.scalars(select(Paper).join(Assignment, Assignment.paper_id == Paper.id)
-                        .where(Assignment.learner_id == p.id, Paper.status == "published")
+                        .where(Assignment.learner_id == p.id, Paper.status == "published",
+                                Paper.has_key)  # no key yet = not ready to sit
                         .order_by(Paper.id.desc())).all()
     out = []
     for paper in papers:

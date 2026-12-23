@@ -21,6 +21,7 @@ NEW_COLUMNS = {
         ("page_count", "INTEGER NOT NULL DEFAULT 0"),
         ("extract_status", "VARCHAR(14) NOT NULL DEFAULT 'none'"),
         ("extract_error", "TEXT NOT NULL DEFAULT ''"),
+        ("has_key", "BOOLEAN NOT NULL DEFAULT 1"),
     ],
     "questions": [("figure_page", "INTEGER")],
 }

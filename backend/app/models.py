@@ -45,6 +45,8 @@ class Paper(Base):
     page_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # none | queued | extracting | needs_review | failed | approved   (scanned papers only)
     extract_status: Mapped[str] = mapped_column(String(14), default="none", server_default="none")
+    # False when the admin gave no answer key: the AI works the answers out (scanned papers only)
+    has_key: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     extract_error: Mapped[str] = mapped_column(Text, default="", server_default="")
     created_by: Mapped[int] = mapped_column(ForeignKey("profiles.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
