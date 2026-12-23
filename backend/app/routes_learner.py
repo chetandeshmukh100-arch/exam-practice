@@ -3,7 +3,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import exam, pages, timeutil
+from . import daily, exam, pages, timeutil
 from .auth import current_profile, require_learner
 from .db import get_db
 from .models import Assignment, Attempt, AttemptAnswer, Paper, PaperQuestion, Profile, Question
@@ -33,6 +33,8 @@ def my_papers(p: Profile = Depends(require_learner), db: Session = Depends(get_d
     for paper in papers:
         attempt = db.scalar(select(Attempt).where(
             Attempt.paper_id == paper.id, Attempt.learner_id == p.id))
+        if daily.is_expired(paper, attempt is not None):
+            continue
         if attempt is not None:
             exam.settle(db, attempt)
         count = db.scalar(select(func.count()).select_from(PaperQuestion)

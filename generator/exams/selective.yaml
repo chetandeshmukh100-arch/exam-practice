@@ -1,3 +1,38 @@
-# Selective exam config (placeholder)
+# NSW Selective High School Placement Test.
+# Read by BOTH the app (backend/app/examconfig.py) and the daily generator (generator/daily.py).
+# Real test lengths and option counts below are assumptions: check them against current NSW Department of Education information.
 exam: selective
-sections: []
+display_name: NSW Selective High School Placement Test
+sections:
+  - id: maths
+    name: Mathematical Reasoning
+    release: 1
+    default_questions: 35      # the real test length
+    default_minutes: 40
+    daily_questions: 15        # length of a daily practice paper (admin can change per learner)
+    options: 5                 # answers per question (A-E)
+    marking: auto
+    difficulty: [2, 5]         # a daily paper climbs from 2 (easy) to 5 (hard)
+    topics: [number, fractions-decimals-percentages, algebra-patterns, geometry, measurement, data-statistics, probability, problem-solving]
+    style: >
+      Multiple-choice Mathematical Reasoning questions like the NSW Selective test: short real-world word
+      problems and puzzles that need two or three steps of reasoning, not just a formula. Year 6 level
+      content; the hardest questions are tricky but fair.
+  - id: thinking
+    name: Thinking Skills
+    release: 1
+    default_questions: 40
+    default_minutes: 40
+    daily_questions: 15
+    options: 5
+    marking: auto
+    difficulty: [2, 5]
+    topics: [critical-reasoning, number-and-letter-patterns, logic-puzzles, data-interpretation, word-reasoning]
+    style: >
+      Multiple-choice Thinking Skills questions like the NSW Selective test: logic, deduction, ordering,
+      pattern-spotting and reasoning from short passages or small tables written in words. Year 6 level.
+  - id: reading
+    release: 2
+  - id: writing
+    release: 3
+    marking: manual

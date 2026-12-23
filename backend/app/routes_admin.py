@@ -3,7 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import exam, pages
+from . import examconfig, exam, pages
 from .auth import require_admin
 from .config import settings
 from .db import get_db
@@ -85,7 +85,8 @@ def list_papers(db: Session = Depends(get_db)):
                                    .where(Assignment.paper_id == p.id)))
         out.append({"id": p.id, "title": p.title, "exam": p.exam, "section": p.section,
                     "minutes": p.minutes, "status": p.status, "question_count": count,
-                    "kind": p.kind, "page_count": p.page_count, "has_key": p.has_key, "extract_status": p.extract_status,
+                    "kind": p.kind, "page_count": p.page_count, "has_key": p.has_key,
+                    "origin": p.origin, "for_date": p.for_date, "checks": p.checks, "extract_status": p.extract_status,
                     "assigned_to": learners, "created_at": iso(p.created_at)})
     return out
 
@@ -142,13 +143,13 @@ def upload_paper(
     minutes: int = Form(..., ge=1, le=180),
     question_count: int = Form(..., ge=1, le=100),
     answer_key: str = Form(""),
-    exam: str = Form("selective", max_length=40),
+    exam_id: str = Form("selective", max_length=40, alias="exam"),
     files: list[UploadFile] = File(...),
     me: Profile = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     """A scanned or photographed paper: the pages are shown as images and answered A-D."""
-    n_opts = settings.options_per_question
+    n_opts = examconfig.options_for(exam_id, section)
     key = "".join(answer_key.split()).upper()
     letters = LETTERS[:n_opts]
     has_key = key != ""  # no key: the AI works the answers out when the paper is extracted
@@ -165,7 +166,7 @@ def upload_paper(
         loaded.append((f.filename or "file", data))
     page_images = pages.process_uploads(loaded)  # validates everything before anything is saved
 
-    paper = Paper(title=title.strip(), exam=exam, section=section, minutes=minutes,
+    paper = Paper(title=title.strip(), exam=exam_id, section=section, minutes=minutes,
                   status="published", created_by=me.id, kind="pages", page_count=len(page_images), has_key=has_key)
     db.add(paper)
     db.flush()

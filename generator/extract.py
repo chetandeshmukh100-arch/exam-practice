@@ -66,6 +66,22 @@ class Api:
     def fail(self, pid, reason):
         self._req("POST", f"/api/generator/jobs/{pid}/fail", {"reason": reason[:900]})
 
+    # daily papers (generator/daily.py)
+    def plan(self):
+        return json.loads(self._req("GET", "/api/generator/plan"))
+
+    def similarity(self, learner_id, stems):
+        body = {"learner_id": learner_id, "stems": stems}
+        return json.loads(self._req("POST", "/api/generator/similarity", body))["results"]
+
+    def publish(self, paper):
+        return json.loads(self._req("POST", "/api/generator/papers", paper))
+
+    def report_failure(self, learner_id, exam, section, reason, details):
+        self._req("POST", "/api/generator/failures", {
+            "learner_id": learner_id, "exam": exam, "section": section,
+            "reason": reason[:900], "details": [d[:300] for d in details[:50]]})
+
 
 # ---------- prompts ----------
 def extraction_prompt(n_questions: int, n_options: int, n_pages: int) -> str:
@@ -160,9 +176,9 @@ def merge_blind(questions: list[dict], blind: dict) -> None:
 
 
 # ---------- running claude ----------
-def run_claude(prompt: str, workdir: Path, timeout: int) -> str:
+def run_claude(prompt: str, workdir: Path, timeout: int, tools: str = "Read") -> str:
     exe = shutil.which(os.environ.get("CLAUDE_CMD", "claude")) or os.environ.get("CLAUDE_CMD", "claude")
-    cmd = [exe, "-p", "--output-format", "json", "--no-session-persistence", "--allowedTools", "Read"]
+    cmd = [exe, "-p", "--output-format", "json", "--no-session-persistence", "--allowedTools", tools]
     if os.environ.get("CLAUDE_MODEL"):
         cmd += ["--model", os.environ["CLAUDE_MODEL"]]
     proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8",

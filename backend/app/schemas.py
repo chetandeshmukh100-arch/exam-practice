@@ -39,10 +39,10 @@ class QuestionImport(BaseModel):
     @field_validator("options")
     @classmethod
     def _options(cls, v: list[str]) -> list[str]:
-        n = settings.options_per_question
         v = [o.strip() for o in v]
-        if len(v) != n:
-            raise ValueError(f"exactly {n} options required")
+        n = len(v)
+        if not 3 <= n <= 6:
+            raise ValueError("between 3 and 6 options required")
         if any(not o for o in v) or len(set(v)) != n:
             raise ValueError("options must be non-empty and distinct")
         return v
@@ -135,3 +135,61 @@ class ApproveQuestion(BaseModel):
 
 class ApproveIn(BaseModel):
     questions: list[ApproveQuestion] = Field(min_length=1, max_length=300)
+
+
+class GeneratedQuestion(BaseModel):
+    stem: str = Field(min_length=10, max_length=4000)
+    options: list[str]
+    answer: str
+    explanation: str = Field(min_length=10, max_length=4000)
+    topic: str = Field(default="", max_length=80)
+    difficulty: int = Field(default=3, ge=1, le=5)
+
+    @field_validator("options")
+    @classmethod
+    def _options(cls, v):
+        return _clean_options(v)
+
+    @model_validator(mode="after")
+    def _answer(self):
+        letter = self.answer.strip().upper()
+        if letter not in LETTERS[: len(self.options)]:
+            raise ValueError("answer must be one of the option letters")
+        self.answer = letter
+        return self
+
+
+class DailyPaperIn(BaseModel):
+    learner_id: int
+    exam: str = Field(max_length=40)
+    section: str = Field(max_length=40)
+    for_date: str = Field(max_length=10)
+    title: str = Field(default="", max_length=200)
+    questions: list[GeneratedQuestion] = Field(min_length=1, max_length=100)
+    checks: dict | None = None
+
+
+class SimilarityIn(BaseModel):
+    learner_id: int
+    stems: list[str] = Field(max_length=100)
+
+
+class GenFailIn(BaseModel):
+    learner_id: int
+    exam: str = Field(max_length=40)
+    section: str = Field(max_length=40)
+    reason: str = Field(max_length=1000)
+    details: list[str] = Field(default_factory=list, max_length=60)
+
+
+class DailySettingIn(BaseModel):
+    learner_id: int
+    exam: str = Field(max_length=40)
+    section: str = Field(max_length=40)
+    enabled: bool = True
+    questions: int = Field(ge=1, le=100)
+    minutes: int = Field(ge=1, le=180)
+
+
+class ReadIn(BaseModel):
+    ids: list[int] | None = None  # None = mark everything read

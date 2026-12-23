@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import Daily from "./Daily";
 import EditQuestions from "./EditQuestions";
+import Inbox from "./Inbox";
 import Review from "./Review";
 import Summary from "./Summary";
 import { cleanKey, validateUpload } from "../upload-logic";
@@ -30,11 +32,13 @@ export default function Admin() {
   const [viewing, setViewing] = useState(null);
   const [reviewing, setReviewing] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [inbox, setInbox] = useState(null);
 
   const loadAll = () => {
     api("/api/admin/profiles").then(setProfiles);
     api("/api/admin/papers").then(setPapers);
     api("/api/admin/attempts").then(setAttempts);
+    api("/api/admin/inbox").then(setInbox).catch(() => {});
   };
   useEffect(loadAll, []);
   const run = async (fn, ok) => {
@@ -49,11 +53,13 @@ export default function Admin() {
   return (
     <div className="stack">
       <div className="tabs">
-        {["papers", "learners", "attempts"].map((t) => (
-          <button key={t} className={tab === t ? "primary" : ""} onClick={() => { setTab(t); setMsg(""); }}>{t}</button>
+        {["papers", "daily", "inbox", "learners", "attempts"].map((t) => (
+          <button key={t} className={tab === t ? "primary" : ""} onClick={() => { setTab(t); setMsg(""); }}>{t}{t === "inbox" && inbox?.unread ? ` (${inbox.unread})` : ""}</button>
         ))}
       </div>
       {msg && <p className={msg.startsWith("Error") ? "error" : "ok"}>{msg}</p>}
+      {tab === "daily" && <Daily />}
+      {tab === "inbox" && <Inbox inbox={inbox} run={run} onEdit={setEditing} />}
       {tab === "learners" && <People profiles={profiles} run={run} />}
       {tab === "papers" && <Papers papers={papers} learners={learners} run={run} onReview={setReviewing} onEdit={setEditing} />}
       {tab === "attempts" && (
@@ -132,7 +138,7 @@ function Papers({ papers, learners, run, onReview, onEdit }) {
       {papers.map((p) => (
         <div className="card stack" key={p.id}>
           <div className="row"><div><strong>{p.title}</strong>
-            <div className="muted">{p.section} · {p.question_count} questions · {p.minutes} min · {p.status}{p.kind === "pages" ? ` · scanned, ${p.page_count} pages${p.has_key ? "" : ", no answer key"}` : ""}</div></div>
+            <div className="muted">{p.section} · {p.question_count} questions · {p.minutes} min · {p.status}{p.origin === "generated" ? ` · AI daily paper, ${p.checks?.blind_matches ?? "?"} of ${p.question_count} questions double-checked` : ""}{p.kind === "pages" ? ` · scanned, ${p.page_count} pages${p.has_key ? "" : ", no answer key"}` : ""}</div></div>
             <span className="row">{p.kind === "questions" && <button onClick={() => onEdit(p.id)}>Edit questions</button>}
             <button onClick={() => run(() => api(`/api/admin/papers/${p.id}`, { method: "PATCH", body: { status: p.status === "pulled" ? "published" : "pulled" } }))}>
               {p.status === "pulled" ? "Restore" : "Pull"}</button></span></div>

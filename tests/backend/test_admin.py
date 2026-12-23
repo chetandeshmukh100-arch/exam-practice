@@ -49,7 +49,7 @@ def bad(**changes):
 
 def test_import_validation(client):
     for changes in [
-        {"options": ["a", "b", "c"]},            # wrong count
+        {"options": ["a", "b"]},                 # too few
         {"options": ["a", "a", "b", "c"]},       # duplicates
         {"options": ["a", "b", "c", ""]},        # empty
         {"answer": "E"},                         # outside A-D

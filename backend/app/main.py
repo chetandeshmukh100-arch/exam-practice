@@ -10,6 +10,7 @@ from .db import SessionLocal, engine
 from .models import Base, Profile
 from .routes_admin import router as admin_router
 from .routes_auth import router as auth_router
+from .routes_daily import router as daily_router
 from .routes_generator import router as generator_router
 from .security import hash_password
 from .routes_learner import router as learner_router
@@ -22,6 +23,10 @@ NEW_COLUMNS = {
         ("extract_status", "VARCHAR(14) NOT NULL DEFAULT 'none'"),
         ("extract_error", "TEXT NOT NULL DEFAULT ''"),
         ("has_key", "BOOLEAN NOT NULL DEFAULT 1"),
+        ("origin", "VARCHAR(10) NOT NULL DEFAULT 'manual'"),
+        ("for_date", "VARCHAR(10) NOT NULL DEFAULT ''"),
+        ("target_learner_id", "INTEGER"),
+        ("checks", "JSON"),
     ],
     "questions": [("figure_page", "INTEGER")],
 }
@@ -70,4 +75,5 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(learner_router)
 app.include_router(admin_router)
+app.include_router(daily_router)
 app.include_router(generator_router)

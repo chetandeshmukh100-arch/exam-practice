@@ -15,7 +15,13 @@ class Settings(BaseSettings):
     first_admin_username: str = ""
     first_admin_password: str = ""
     cors_origins: str = "http://localhost:5173"
-    options_per_question: int = 4
+    # Fallback when an exam config does not say. The real count comes from generator/exams/*.yaml (five for Selective).
+    options_per_question: int = 5
+    exams_dir: str = str(Path(__file__).resolve().parent.parent.parent / "generator" / "exams")
+    # Daily generated papers
+    similarity_threshold: float = 0.6   # a new question this similar to an earlier one is rejected
+    history_days: int = 30              # "earlier questions" = what this learner was given in this many days
+    paper_expiry_days: int = 2          # a daily paper not started within this many days disappears
     answer_grace_seconds: int = 5
     max_seconds_per_save: float = 600
     login_max_failures: int = 5

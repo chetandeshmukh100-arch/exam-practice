@@ -48,7 +48,12 @@ class Paper(Base):
     # False when the admin gave no answer key: the AI works the answers out (scanned papers only)
     has_key: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     extract_error: Mapped[str] = mapped_column(Text, default="", server_default="")
-    created_by: Mapped[int] = mapped_column(ForeignKey("profiles.id"))
+    # manual (typed/uploaded by an admin) | generated (made by the daily script)
+    origin: Mapped[str] = mapped_column(String(10), default="manual", server_default="manual")
+    for_date: Mapped[str] = mapped_column(String(10), default="", server_default="")  # YYYY-MM-DD, generated papers
+    target_learner_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    checks: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # what the generator verified
+    created_by: Mapped[int] = mapped_column(ForeignKey("profiles.id"))  # generated papers: the first admin
     created_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
@@ -107,3 +112,29 @@ class ExtractedQuestion(Base):
     difficulty: Mapped[int] = mapped_column(Integer, default=3)
     explanation: Mapped[str] = mapped_column(Text, default="")
     notes: Mapped[str] = mapped_column(Text, default="")
+
+
+class DailySetting(Base):
+    """Which learner gets a generated paper each day, for which section, and how long it is."""
+    __tablename__ = "daily_settings"
+    __table_args__ = (UniqueConstraint("learner_id", "exam", "section"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    learner_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), index=True)
+    exam: Mapped[str] = mapped_column(String(40))
+    section: Mapped[str] = mapped_column(String(40))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    questions: Mapped[int] = mapped_column(Integer, default=15)
+    minutes: Mapped[int] = mapped_column(Integer, default=17)
+
+
+class Notification(Base):
+    """The admin inbox: new papers and failed generations."""
+    __tablename__ = "notifications"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(12))  # published | failed
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text, default="")
+    paper_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    learner_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    read: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=now)

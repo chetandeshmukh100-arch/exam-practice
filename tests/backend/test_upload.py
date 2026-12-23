@@ -87,7 +87,7 @@ def test_huge_dimensions_are_rejected(client, monkeypatch):
 def test_answer_key_must_match(client):
     ok = [f("a.png", img_bytes())]
     assert upload(client, ok, key="BAD", count=4).status_code == 422          # wrong length
-    assert upload(client, [f("a.png", img_bytes())], key="BAEC", count=4).status_code == 422  # E not allowed
+    assert upload(client, [f("a.png", img_bytes())], key="BAFC", count=4).status_code == 422  # F not allowed (five options: A-E)
     assert upload(client, [f("a.png", img_bytes())], key=" b a d c ", count=4).status_code == 201  # spaces and case are fine
 
 
@@ -132,7 +132,7 @@ def test_scanned_paper_is_sat_and_scored_like_any_other(client):
     s = client.get(f"/api/attempts/{aid}", headers=KID).json()
     assert s["paper"]["kind"] == "pages" and s["paper"]["page_count"] == 1
     assert [q["stem"] for q in s["questions"]] == ["Question 1", "Question 2", "Question 3", "Question 4"]
-    assert all(q["options"] == ["A", "B", "C", "D"] for q in s["questions"])
+    assert all(q["options"] == ["A", "B", "C", "D", "E"] for q in s["questions"])
     assert "correct" not in client.get(f"/api/attempts/{aid}", headers=KID).text
     ids = [q["id"] for q in s["questions"]]
     for qid, choice in zip(ids, [1, 0, 3, 0]):  # answers B, A, D, A against key B, A, D, C: first three right

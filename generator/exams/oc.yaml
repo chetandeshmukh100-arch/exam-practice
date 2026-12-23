@@ -1,4 +1,18 @@
-# OC exam config (placeholder)
+# NSW Opportunity Class placement test (kept as a second exam type).
+# Same format as selective.yaml. Lengths and option count are assumptions to verify.
 exam: oc
+display_name: NSW Opportunity Class Placement Test
 sections:
-  - name: maths
+  - id: maths
+    name: Mathematical Reasoning
+    release: 1
+    default_questions: 35
+    default_minutes: 40
+    daily_questions: 15
+    options: 5
+    marking: auto
+    difficulty: [1, 4]
+    topics: [number, fractions-decimals-percentages, patterns, geometry, measurement, data-statistics, problem-solving]
+    style: >
+      Multiple-choice Mathematical Reasoning questions like the NSW Opportunity Class test: short word
+      problems and puzzles at Year 4 to 5 level.

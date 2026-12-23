@@ -82,7 +82,7 @@ def test_job_flow_and_single_claim(client):
     assert client.get("/api/generator/jobs", headers=GEN).json() == []         # nothing queued yet
     client.post(f"/api/admin/papers/{pid}/extract", headers=ADMIN)
     jobs = client.get("/api/generator/jobs", headers=GEN).json()
-    assert jobs == [{"id": pid, "title": "Scan", "page_count": 3, "question_count": 4, "options": 4}]
+    assert jobs == [{"id": pid, "title": "Scan", "page_count": 3, "question_count": 4, "options": 5}]
     assert client.get(f"/api/generator/jobs/{pid}/pages/1", headers=GEN).status_code == 409  # not claimed
     assert client.post(f"/api/generator/jobs/{pid}/claim", headers=GEN).status_code == 200
     assert client.post(f"/api/generator/jobs/{pid}/claim", headers=GEN).status_code == 409   # only once

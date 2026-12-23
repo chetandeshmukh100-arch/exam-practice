@@ -6,11 +6,11 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from . import pages
+from . import daily, examconfig, pages
 from .config import settings
 from .db import get_db
 from .models import ExtractedQuestion, Paper
-from .schemas import LETTERS, ExtractionResult, FailIn
+from .schemas import LETTERS, DailyPaperIn, ExtractionResult, FailIn, GenFailIn, SimilarityIn
 
 
 def require_generator(x_generator_key: str | None = Header(default=None)) -> None:
@@ -40,7 +40,7 @@ def jobs(db: Session = Depends(get_db)):
     for p in rows:
         n = db.scalar(select(func.count()).select_from(PaperQuestion).where(PaperQuestion.paper_id == p.id))
         out.append({"id": p.id, "title": p.title, "page_count": p.page_count, "question_count": n,
-                    "options": settings.options_per_question})
+                    "options": examconfig.options_for(p.exam, p.section)})
     return out
 
 
@@ -101,4 +101,29 @@ def fail(paper_id: int, body: FailIn, db: Session = Depends(get_db)):
     paper.extract_status = "failed"
     paper.extract_error = body.reason or "The generator could not read this paper"
     db.commit()
+    return {"ok": True}
+
+
+# ---- daily generated papers ----
+@router.get("/plan")
+def plan(db: Session = Depends(get_db)):
+    """Papers still to be made today. The script makes each one and posts it to /papers."""
+    return daily.build_plan(db)
+
+
+@router.post("/similarity")
+def similarity_check(body: SimilarityIn, db: Session = Depends(get_db)):
+    """Which of these new questions are too close to something the learner already had (or to each other)."""
+    return {"results": daily.check_similarity(db, body.learner_id, body.stems)}
+
+
+@router.post("/papers", status_code=201)
+def publish_paper(body: DailyPaperIn, db: Session = Depends(get_db)):
+    paper = daily.publish(db, body)
+    return {"id": paper.id, "title": paper.title}
+
+
+@router.post("/failures", status_code=201)
+def report_failure(body: GenFailIn, db: Session = Depends(get_db)):
+    daily.record_failure(db, body.learner_id, body.exam, body.section, body.reason, body.details)
     return {"ok": True}
