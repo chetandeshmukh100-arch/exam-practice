@@ -1,3 +1,5 @@
+import { SERVER_DOWN, friendlyMessage } from "./errors";
+
 const BASE = import.meta.env.VITE_API_URL || "";
 const TOKEN_KEY = "token";
 
@@ -14,21 +16,24 @@ export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 
 export async function api(path, { method = "GET", body } = {}) {
   const token = getToken();
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, SERVER_DOWN); // network failure: nothing answered
+  }
   const text = await res.text();
-  const json = text ? JSON.parse(text) : null;
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch { /* plain-text error page */ }
   if (!res.ok) {
-    const detail = json?.detail;
-    const msg = Array.isArray(detail)
-      ? detail.map((d) => `${(d.loc || []).slice(1).join(".")}: ${d.msg}`).join("; ")
-      : detail || res.statusText;
+    const msg = friendlyMessage(res.status, json, res.statusText);
     // A rejected token (not a failed login) means the session ended: go back to sign-in.
     if (res.status === 401 && token && !path.startsWith("/api/auth/")) {
       clearToken();
