@@ -62,8 +62,8 @@ function Row({ learner, exam, section, saved, onSaved, onError }) {
   };
 
   return (
-    <div className="row" style={{ justifyContent: "flex-start", flexWrap: "wrap" }}>
-      <label style={{ minWidth: 220 }}>
+    <div className="daily-row">
+      <label>
         <input type="checkbox" checked={saved.enabled} disabled={busy || !!problem} onChange={(e) => save(e.target.checked)} />
         {" "}{exam.name.replace("NSW ", "")}: {section.name}
       </label>
@@ -149,11 +149,11 @@ function GenerateNow({ data, onError }) {
       </div>
       {note && <p className="ok">{note}</p>}
       {requests.length > 0 && (
-        <table><thead><tr><th>For</th><th>Paper</th><th>Status</th></tr></thead>
+        <div className="table-wrap"><table><thead><tr><th>For</th><th>Paper</th><th>Status</th></tr></thead>
           <tbody>{requests.map((r) => { const s = requestStatus(r); return (
             <tr key={r.id}><td>{r.learner || nameOf(r.learner_id)}</td>
               <td>{r.questions} questions, {r.minutes} min</td>
-              <td className={s.tone === "muted" ? "muted" : s.tone}>{s.text}</td></tr>); })}</tbody></table>
+              <td className={s.tone === "muted" ? "muted" : s.tone}>{s.text}</td></tr>); })}</tbody></table></div>
       )}
     </div>
   );

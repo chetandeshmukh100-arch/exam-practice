@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeMiss, missed } from "./summary-logic";
+import { byTopic, describeMiss, missed, outcome } from "./summary-logic";
 
 const q = (over = {}) => ({ position: 1, options: ["40", "44", "48", "64", "88"], selected: 1, correct_index: 4, correct: false, ...over });
 
@@ -21,4 +21,17 @@ describe("missed", () => {
     expect(missed(qs)).toEqual([2, 3]);
   });
   it("is empty when everything is right", () => expect(missed([q({ correct: true })])).toEqual([]));
+});
+
+describe("byTopic", () => {
+  it("counts each topic, weakest first, skipping blank topics", () => {
+    const qs = [q({ topic: "number", correct: true }), q({ topic: "number" }), q({ topic: "shape" }), q({ topic: "" })];
+    expect(byTopic(qs)).toEqual([{ topic: "shape", right: 0, total: 1 }, { topic: "number", right: 1, total: 2 }]);
+  });
+});
+
+describe("outcome", () => {
+  it("tells wrong from unanswered", () => {
+    expect([q({ correct: true }), q(), q({ selected: null })].map(outcome)).toEqual(["Correct", "Incorrect", "Not answered"]);
+  });
 });

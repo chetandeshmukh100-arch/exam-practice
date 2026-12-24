@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import Daily from "./Daily";
 import EditQuestions from "./EditQuestions";
+import { subject } from "../home-logic";
 import Inbox from "./Inbox";
 import Review from "./Review";
 import Summary from "./Summary";
@@ -52,28 +53,39 @@ export default function Admin() {
   const learners = profiles.filter((p) => p.role === "learner" && p.active);
 
   return (
-    <div className="stack">
-      <div className="tabs">
+    <div className="admin">
+      <nav className="sidenav" aria-label="Admin sections">
         {["papers", "daily", "inbox", "learners", "attempts"].map((t) => (
-          <button key={t} className={tab === t ? "primary" : ""} onClick={() => { setTab(t); setMsg(""); }}>{t}{t === "inbox" && inbox?.unread ? ` (${inbox.unread})` : ""}</button>
+          <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => { setTab(t); setMsg(""); }}>
+            {t}{t === "inbox" && inbox?.unread > 0 && <span className="count">{inbox.unread}</span>}
+          </button>
         ))}
+      </nav>
+      <div className="stack">
+        {msg && (
+          <div className={`notice row ${msg.startsWith("Error") ? "" : "good"}`} role="status">
+            <span>{msg}</span><button className="link" onClick={() => setMsg("")}>Dismiss</button>
+          </div>
+        )}
+        {tab === "daily" && <Daily />}
+        {tab === "inbox" && <Inbox inbox={inbox} error={inboxError} run={run} onEdit={setEditing} />}
+        {tab === "learners" && <People profiles={profiles} run={run} />}
+        {tab === "papers" && <Papers papers={papers} learners={learners} run={run} onReview={setReviewing} onEdit={setEditing} />}
+        {tab === "attempts" && (
+          <div className="card">
+            <h2>Attempts</h2>
+            {attempts.length === 0 ? <p>No attempts yet. They appear when a learner starts a paper.</p> : (
+              <div className="table-wrap"><table><thead><tr><th>Learner</th><th>Paper</th><th>Status</th><th>Score</th><th /></tr></thead>
+                <tbody>{attempts.map((a) => (
+                  <tr key={a.id}><td>{a.learner}</td><td>{a.paper}</td>
+                    <td><span className={`chip ${a.status === "submitted" ? "good" : a.status === "expired" ? "warnchip" : ""}`}>{a.status.replace("_", " ")}</span></td>
+                    <td>{a.score ?? "-"}</td>
+                    <td>{a.status !== "in_progress" && <button onClick={() => setViewing(a.id)}>View</button>}</td></tr>
+                ))}</tbody></table></div>
+            )}
+          </div>
+        )}
       </div>
-      {msg && <p className={msg.startsWith("Error") ? "error" : "ok"}>{msg}</p>}
-      {tab === "daily" && <Daily />}
-      {tab === "inbox" && <Inbox inbox={inbox} error={inboxError} run={run} onEdit={setEditing} />}
-      {tab === "learners" && <People profiles={profiles} run={run} />}
-      {tab === "papers" && <Papers papers={papers} learners={learners} run={run} onReview={setReviewing} onEdit={setEditing} />}
-      {tab === "attempts" && (
-        <div className="card">
-          {attempts.length === 0 ? <p>No attempts yet.</p> : (
-            <table><thead><tr><th>Learner</th><th>Paper</th><th>Status</th><th>Score</th><th /></tr></thead>
-              <tbody>{attempts.map((a) => (
-                <tr key={a.id}><td>{a.learner}</td><td>{a.paper}</td><td>{a.status}</td><td>{a.score ?? "-"}</td>
-                  <td>{a.status !== "in_progress" && <button onClick={() => setViewing(a.id)}>View</button>}</td></tr>
-              ))}</tbody></table>
-          )}
-        </div>
-      )}
     </div>
   );
 }
@@ -89,15 +101,16 @@ function People({ profiles, run }) {
   };
   return (
     <div className="card stack">
-      <table><thead><tr><th>Name</th><th>Username</th><th>Role</th><th /></tr></thead>
+      <h2>Learners and admins</h2>
+      <div className="table-wrap"><table><thead><tr><th>Name</th><th>Username</th><th>Role</th><th /></tr></thead>
         <tbody>{profiles.map((p) => (
           <tr key={p.id}><td>{p.name}</td><td>{p.username}</td><td>{p.role}</td>
-            <td className="row">
+            <td><span className="row start">
               <button onClick={() => run(() => api(`/api/admin/profiles/${p.id}`, { method: "PATCH", body: { active: !p.active } }))}>
                 {p.active ? "Deactivate" : "Activate"}</button>
               <button onClick={() => resetPassword(p)}>Reset password</button>
-            </td></tr>
-        ))}</tbody></table>
+            </span></td></tr>
+        ))}</tbody></table></div>
       <h3>Add a person</h3>
       <div className="row">
         <input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -114,6 +127,7 @@ function People({ profiles, run }) {
 function Papers({ papers, learners, run, onReview, onEdit }) {
   const [text, setText] = useState("");
   const [pick, setPick] = useState({}); // paperId -> Set of learner ids
+  const [adding, setAdding] = useState(null); // null | "upload" | "import"
 
   const importPaper = () => {
     let data;
@@ -128,23 +142,44 @@ function Papers({ papers, learners, run, onReview, onEdit }) {
 
   return (
     <div className="stack">
-      <UploadPaper run={run} />
-      <div className="card stack">
-        <h3>Import a paper (JSON)</h3>
-        <input type="file" accept="application/json,.json" onChange={async (e) => { const f = e.target.files[0]; if (f) setText(await f.text()); }} />
-        <textarea rows={10} placeholder={SAMPLE} value={text} onChange={(e) => setText(e.target.value)} />
-        <div className="row"><button className="link" onClick={() => setText(SAMPLE)}>Fill with an example</button>
-          <button className="primary" disabled={!text.trim()} onClick={importPaper}>Import</button></div>
+      <div className="row">
+        <h2>Papers ({papers.length})</h2>
+        <button className={adding ? "" : "primary"} aria-expanded={!!adding} onClick={() => setAdding(adding ? null : "upload")}>{adding ? "Close" : "Add a paper"}</button>
       </div>
+      {adding && (
+        <div>
+          <div className="segmented" role="group" aria-label="How to add the paper">
+            <button aria-pressed={adding === "upload"} onClick={() => setAdding("upload")}>Upload a scan</button>
+            <button aria-pressed={adding === "import"} onClick={() => setAdding("import")}>Import JSON</button>
+          </div>
+        </div>
+      )}
+      {adding === "upload" && <UploadPaper run={run} />}
+      {adding === "import" && (
+        <div className="card stack">
+          <h3>Import a paper (JSON)</h3>
+          <input type="file" accept="application/json,.json" onChange={async (e) => { const f = e.target.files[0]; if (f) setText(await f.text()); }} />
+          <textarea rows={10} aria-label="Paper as JSON" placeholder={SAMPLE} value={text} onChange={(e) => setText(e.target.value)} />
+          <div className="row"><button className="link" onClick={() => setText(SAMPLE)}>Fill with an example</button>
+            <button className="primary" disabled={!text.trim()} onClick={importPaper}>Import</button></div>
+        </div>
+      )}
+      {papers.length === 0 && <div className="card empty">No papers yet. Use "Add a paper", or generate one on the Daily tab.</div>}
       {papers.map((p) => (
         <div className="card stack" key={p.id}>
-          <div className="row"><div><strong>{p.title}</strong>
-            <div className="muted">{p.section} · {p.question_count} questions · {p.minutes} min · {p.status}{p.origin !== "manual" ? ` · AI daily paper, ${p.checks?.blind_matches ?? "?"} of ${p.question_count} questions double-checked` : ""}{p.kind === "pages" ? ` · scanned, ${p.page_count} pages${p.has_key ? "" : ", no answer key"}` : ""}</div></div>
+          <div className="row"><div><h3>{p.title}</h3>
+            <div className="meta">
+              <span className="chip">{subject(p.section).name}</span>
+              <span className="chip quiet">{p.question_count} questions, {p.minutes} min</span>
+              <span className={`chip ${p.status === "published" ? "good" : "warnchip"}`}>{p.status}</span>
+              {p.origin !== "manual" && <span className="chip quiet">AI daily paper, {p.checks?.blind_matches ?? "?"} of {p.question_count} double-checked</span>}
+              {p.kind === "pages" && <span className="chip quiet">Scanned, {p.page_count} pages{p.has_key ? "" : ", no answer key"}</span>}
+            </div></div>
             <span className="row">{p.kind === "questions" && <button onClick={() => onEdit(p.id)}>Edit questions</button>}
             <button onClick={() => run(() => api(`/api/admin/papers/${p.id}`, { method: "PATCH", body: { status: p.status === "pulled" ? "published" : "pulled" } }))}>
               {p.status === "pulled" ? "Restore" : "Pull"}</button></span></div>
           {p.kind === "pages" && <Extraction paper={p} run={run} onReview={onReview} />}
-          <div className="row">Assign to:
+          <div className="row assign">Assign to:
             {learners.map((l) => (
               <label key={l.id}><input type="checkbox" checked={(pick[p.id] || new Set(p.assigned_to)).has(l.id)}
                 onChange={() => toggle(p.id, l.id)} /> {l.name || l.username}{p.assigned_to.includes(l.id) ? " (assigned)" : ""}</label>
@@ -186,7 +221,7 @@ function UploadPaper({ run }) {
   return (
     <div className="card stack">
       <h3>Upload a paper (PDF, JPG or PNG)</h3>
-      <p className="muted">The child sees the pages and picks A-D for each question. The AI works out the answers; you check them before the paper goes live. Only upload material you are allowed to use, and remove children's names first.</p>
+      <p className="muted">The child sees the pages and picks an answer letter for each question. The AI works out the answers; you check them before the paper goes live. Only upload material you are allowed to use, and remove children's names first.</p>
       <div className="row">
         <input placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
         <input placeholder="Section" value={section} onChange={(e) => setSection(e.target.value)} />

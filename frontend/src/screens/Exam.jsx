@@ -145,10 +145,10 @@ export default function Exam({ attemptId, onDone, onExit }) {
     patchLocal(current.id, { flagged: !current.flagged }, secs);
   };
 
-  // Keyboard: arrows to move, A-D to answer.
+  // Keyboard: arrows to move, the option letters to answer.
   useEffect(() => {
     const onKey = (e) => {
-      if (view !== "question" || !current || e.target.tagName === "TEXTAREA") return;
+      if (view !== "question" || !current || e.target.tagName === "TEXTAREA" || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "ArrowRight" && index < questions.length - 1) goTo(index + 1);
       else if (e.key === "ArrowLeft" && index > 0) goTo(index - 1);
       else {
@@ -164,13 +164,18 @@ export default function Exam({ attemptId, onDone, onExit }) {
   if (!attempt || !current) return <p className="center">Loading…</p>;
 
   const low = left !== null && left <= 60;
+  const { unanswered, flagged } = reviewSummary(questions);
+  const answered = questions.length - unanswered.length;
   const header = (
     <div className="examhead">
       <span>{attempt.paper.title}</span>
-      <span className={`timer ${low ? "low" : ""}`} aria-label="Time left">{formatClock(left ?? 0)}</span>
+      <span className={`timer ${low ? "low" : ""}`} role="timer" aria-label="Time left">{formatClock(left ?? 0)}</span>
+      <div className="progress" role="progressbar" aria-label="Questions answered" aria-valuemin={0} aria-valuemax={questions.length} aria-valuenow={answered}>
+        <span style={{ width: `${(answered / questions.length) * 100}%` }} />
+      </div>
     </div>
   );
-  const banner = offline && <div className="warn">Connection lost. Your answers are saved on this device and will send when you are back online.</div>;
+  const banner = offline && <div className="warn" role="alert">Connection lost. Your answers are saved on this device and will send when you are back online.</div>;
 
   const palette = (
     <nav className="palette" aria-label="Questions">
@@ -182,18 +187,24 @@ export default function Exam({ attemptId, onDone, onExit }) {
       ))}
     </nav>
   );
+  const key = (
+    <div className="key">
+      <span style={{ "--swatch": "var(--brand)" }}>Answered {answered}</span>
+      <span style={{ "--swatch": "var(--flag)" }}>Flagged {flagged.length}</span>
+      <span style={{ "--swatch": "#fff" }}>Not answered {unanswered.length}</span>
+    </div>
+  );
 
   if (view === "review") {
-    const { unanswered, flagged } = reviewSummary(questions);
     return (
       <div className="stack">
         {header}{banner}
-        <div className="card">
-          <h2>Review</h2>
-          <p>{questions.length - unanswered.length} of {questions.length} answered.</p>
+        <div className="card stack">
+          <h2>Check before you submit</h2>
+          <p>You have answered {answered} of {questions.length}. Choose a number to go back to that question.</p>
           {unanswered.length > 0 && <p className="warn">Not answered: {unanswered.join(", ")}</p>}
           {flagged.length > 0 && <p>Flagged for review: {flagged.join(", ")}</p>}
-          {palette}
+          <div>{palette}{key}</div>
           <div className="row">
             <button onClick={() => goTo(Math.min(index, questions.length - 1))}>Back to questions</button>
             {!confirming
@@ -210,9 +221,9 @@ export default function Exam({ attemptId, onDone, onExit }) {
   const questionCard = (
     <div className="card">
       <div className="row">
-        <strong>Question {current.position} of {questions.length}</strong>
-        <button className={current.flagged ? "flag on" : "flag"} onClick={toggleFlag}>
-          {current.flagged ? "Flagged" : "Flag for review"}
+        <h2>Question {current.position} of {questions.length}</h2>
+        <button className={current.flagged ? "flag on" : "flag"} aria-pressed={current.flagged} onClick={toggleFlag}>
+          {current.flagged ? "⚑ Flagged" : "⚐ Flag for review"}
         </button>
       </div>
       {!pagesMode && <p className="stem">{current.stem}</p>}
@@ -224,7 +235,7 @@ export default function Exam({ attemptId, onDone, onExit }) {
         {current.options.map((text, i) => (
           <button key={i} role="radio" aria-checked={current.selected === i}
                   className={`option ${current.selected === i ? "picked" : ""}`} onClick={() => choose(i)}>
-            <span className="letter">{LETTERS[i]}</span> {pagesMode ? "" : text}
+            <span className="bubble">{LETTERS[i]}</span>{!pagesMode && <span>{text}</span>}
           </button>
         ))}
       </div>
@@ -236,18 +247,25 @@ export default function Exam({ attemptId, onDone, onExit }) {
       </div>
     </div>
   );
+  const navigator = (
+    <div className="card">
+      {palette}
+      {key}
+      <div style={{ marginTop: 14 }}><button style={{ width: "100%" }} onClick={openReview}>Finish and review</button></div>
+    </div>
+  );
   return (
     <div className="stack">
       {header}{banner}
       {pagesMode ? (
-        <div className="split">
+        <div className="exam-grid pages">
           <PageViewer paperId={attempt.paper.id} count={attempt.paper.page_count} />
-          <div className="stack side">{questionCard}{palette}</div>
+          <div className="side">{questionCard}{navigator}</div>
         </div>
       ) : (
-        <>{questionCard}{palette}</>
+        <div className="exam-grid">{questionCard}<div className="side">{navigator}</div></div>
       )}
-      <button className="link" onClick={openReview}>Go to review page</button>
+      <p className="hint"><kbd>A</kbd> to <kbd>{LETTERS[current.options.length - 1]}</kbd> to answer, <kbd>←</kbd> <kbd>→</kbd> to move</p>
     </div>
   );
 }
