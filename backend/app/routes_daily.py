@@ -19,7 +19,7 @@ def get_daily(db: Session = Depends(get_db)):
     exams = [{"id": e["id"], "name": e["display_name"], "sections": [
         {"id": s["id"], "name": s["name"], "daily_questions": s["daily_questions"], "options": s["options"],
          "minutes": daily.default_minutes(s, s["daily_questions"])} for s in e["sections"]]}
-        for e in examconfig.load_exams().values()]
+        for e in sorted(examconfig.load_exams().values(), key=lambda e: (e["id"] != "selective", e["id"]))]  # Selective first
     learners = [{"id": p.id, "name": p.name or p.username}
                 for p in db.scalars(select(Profile).where(Profile.role == "learner", Profile.active).order_by(Profile.id))]
     rows = [{"learner_id": s.learner_id, "exam": s.exam, "section": s.section, "enabled": s.enabled,

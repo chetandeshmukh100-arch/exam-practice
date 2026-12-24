@@ -96,6 +96,7 @@ def test_settings_need_an_admin_and_valid_values(client):
     got = client.get("/api/admin/daily", headers=ADMIN).json()
     assert [s["questions"] for s in got["settings"]] == [6]
     assert {l["id"] for l in got["learners"]} == {KID_ID, SIB_ID}
+    assert [e["id"] for e in got["exams"]] == ["selective", "oc"]       # Selective is the default choice
     assert got["exams"][0]["sections"][0]["options"] == 5
 
 

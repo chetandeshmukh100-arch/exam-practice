@@ -20,7 +20,7 @@ describe("validateUpload", () => {
   });
   it("checks key length and letters", () => {
     expect(validateUpload({ files: [file("a.png")], key: "BAD", count: 4 })[0]).toMatch(/3 answers but the paper has 4/);
-    expect(validateUpload({ files: [file("a.png")], key: "BAEC", count: 4 }).join()).toMatch(/only use A, B, C, D/);
+    expect(validateUpload({ files: [file("a.png")], key: "BAFC", count: 4 }).join()).toMatch(/only use A, B, C, D, E/);
   });
   it("needs a file", () => {
     expect(validateUpload({ files: [], key: "A", count: 1 })[0]).toMatch(/at least one file/);

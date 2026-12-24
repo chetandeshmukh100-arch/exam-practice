@@ -4,7 +4,7 @@ const OK_EXT = /\.(pdf|jpe?g|png)$/i;
 
 export const cleanKey = (text) => text.replace(/\s+/g, "").toUpperCase();
 
-export function validateUpload({ files, key, count, letters = "ABCD" }) {
+export function validateUpload({ files, key, count, letters = "ABCDE" }) {
   const problems = [];
   if (!files.length) problems.push("Choose at least one file.");
   if (files.length > LIMITS.files) problems.push(`Choose at most ${LIMITS.files} files.`);
